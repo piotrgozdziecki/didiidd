@@ -265,11 +265,11 @@ export const googleSignIn = async (): Promise<{
     throw new Error('Logowanie Google jest już w toku.');
   }
 
-  isSigningIn = true;
   currentUser = null;
   cachedAccessToken = null;
   accessTokenExpiresAt = 0;
   notifyAuthObservers();
+  isSigningIn = true;
 
   try {
     const token = await requestGoogleDriveAccessToken();
@@ -309,7 +309,9 @@ export const logout = async (): Promise<void> => {
   const token = cachedAccessToken;
   invalidateAccessToken();
 
-  const oauth = window.google?.accounts?.oauth2;
+  const oauth = typeof window !== 'undefined'
+    ? window.google?.accounts?.oauth2
+    : undefined;
   if (token && oauth?.revoke) {
     oauth.revoke(token, () => undefined);
   }
