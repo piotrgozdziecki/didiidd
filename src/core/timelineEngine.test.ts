@@ -360,7 +360,7 @@ test('buildSubtitleLayersFromTranscription sorts, prevents overlaps, and preserv
   assert.equal(layers.length, 2);
   assert.equal(layers[0].text, 'Cześć, witam na naszym kanale!');
   assert.equal(layers[0].style, 'karaoke');
-  assert.equal(layers[0].color, '#2dd4bf');
+  assert.equal(layers[0].color, '#D5D8DE');
   assert.ok(layers[1].timelineStart >= layers[0].timelineStart + layers[0].duration);
   assert.equal(layers[1].text, 'Żółć i gęś w Łodzi.');
 });
