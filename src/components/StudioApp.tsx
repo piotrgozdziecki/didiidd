@@ -9,6 +9,7 @@ import {
   SubtitlesModal,
   TemplatesModal
 } from './modals/StudioModals';
+import { GoogleDriveModal } from './modals/GoogleDriveModal';
 import { useStudioToast } from './common/ToastContext';
 import { useProject } from '../hooks/useProject';
 import { probeAudioDuration, probeImageMetadata, probeVideoMetadata } from '../core/mediaProber';
@@ -65,6 +66,7 @@ export function StudioApp() {
   const [isSubtitlesOpen, setIsSubtitlesOpen] = useState(false);
   const [isAudioStudioOpen, setIsAudioStudioOpen] = useState(false);
   const [isTemplatesOpen, setIsTemplatesOpen] = useState(false);
+  const [isGoogleDriveOpen, setIsGoogleDriveOpen] = useState(false);
 
   // Global keyboard shortcuts
   useEffect(() => {
@@ -337,6 +339,7 @@ export function StudioApp() {
         onOpenSubtitles={() => setIsSubtitlesOpen(true)}
         onOpenAudioStudio={() => setIsAudioStudioOpen(true)}
         onOpenTemplates={() => setIsTemplatesOpen(true)}
+        onOpenDrive={() => setIsGoogleDriveOpen(true)}
       >
         {activeTab === 'montage' && (
           <MontageView
@@ -414,6 +417,16 @@ export function StudioApp() {
         isOpen={isTemplatesOpen}
         onClose={() => setIsTemplatesOpen(false)}
         onApplyTemplate={handleApplyTemplate}
+      />
+
+      <GoogleDriveModal
+        isOpen={isGoogleDriveOpen}
+        onClose={() => setIsGoogleDriveOpen(false)}
+        project={project}
+        onImportProject={(loadedProject) => {
+          replaceEntireProject(loadedProject);
+          toast.showSuccess(`Wczytano projekt „${loadedProject.name}” z Dysku Google.`);
+        }}
       />
     </>
   );
