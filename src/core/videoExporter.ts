@@ -2,6 +2,7 @@ import type { ExportQuality, ExportResolution, ProjectState } from '../types/pro
 import {
   computeColorFilterCss,
   computeTransitionVisual,
+  getAudioTrackFadeGain,
   getResolutionDimensions,
   getTotalTimelineDuration,
   wrapSubtitleLines
@@ -436,15 +437,19 @@ export async function renderProjectToVideo(
           if (trackPlayDur <= 0.05) continue;
           trackGain.gain.setValueAtTime(baseVol, startAt);
 
-          if (track.fadeIn > 0.05) {
+          const fadeInDuration = track.fadeIn > 0.05
+            ? Math.min(track.fadeIn, trackPlayDur * 0.4)
+            : 0;
+          const fadeOutDuration = track.fadeOut > 0.05
+            ? Math.min(track.fadeOut, trackPlayDur * 0.4)
+            : 0;
+
+          if (fadeInDuration > 0) {
             trackGain.gain.setValueAtTime(0.001, startAt);
-            trackGain.gain.linearRampToValueAtTime(
-              baseVol,
-              startAt + Math.min(track.fadeIn, trackPlayDur * 0.4)
-            );
+            trackGain.gain.linearRampToValueAtTime(baseVol, startAt + fadeInDuration);
           }
-          if (track.fadeOut > 0.05 && trackPlayDur > track.fadeOut) {
-            const fadeStart = startAt + trackPlayDur - track.fadeOut;
+          if (fadeOutDuration > 0) {
+            const fadeStart = startAt + trackPlayDur - fadeOutDuration;
             trackGain.gain.setValueAtTime(baseVol, fadeStart);
             trackGain.gain.linearRampToValueAtTime(0.001, startAt + trackPlayDur);
           }
