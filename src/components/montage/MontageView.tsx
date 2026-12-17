@@ -39,6 +39,9 @@ import {
   formatTimePrecise,
   formatTimeSimple,
   getTotalTimelineDuration,
+  resequenceTimelineItems,
+  trimTimelineItemAtEdge,
+  type TimelineTrimEdge,
   wrapSubtitleLines
 } from '../../core/timelineEngine';
 import { ResourceBrowser } from './ResourceBrowser';
@@ -68,6 +71,19 @@ interface MontageViewProps {
 }
 
 type MobileDockTab = 'timeline' | 'inspector' | 'resources';
+
+interface TrimDragState {
+  item: TimelineItem;
+  clip: MediaClip;
+  edge: TimelineTrimEdge;
+  startX: number;
+  secondsPerPixel: number;
+}
+
+interface TrimPreviewState {
+  itemId: string;
+  updates: Pick<TimelineItem, 'sourceStart' | 'sourceEnd' | 'duration'>;
+}
 
 export function MontageView({
   project,
@@ -104,6 +120,7 @@ export function MontageView({
 
   const totalDuration = useMemo(() => getTotalTimelineDuration(sortedItems), [sortedItems]);
 
+  const [trimPreview, setTrimPreview] = useState<TrimPreviewState | null>(null);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(sortedItems[0]?.id || null);
   const [mobileDockTab, setMobileDockTab] = useState<MobileDockTab>('timeline');
   const [currentTime, setCurrentTime] = useState(0);
@@ -122,7 +139,9 @@ export function MontageView({
 
   const quickImportRef = useRef<HTMLInputElement>(null);
   const playerBoxRef = useRef<HTMLDivElement>(null);
+  const videoTrackRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const trimDragRef = useRef<TrimDragState | null>(null);
   const audioElsRef = useRef<Map<string, HTMLAudioElement>>(new Map());
   const rafRef = useRef<number | null>(null);
   const lastTickRef = useRef<number>(0);
@@ -156,6 +175,21 @@ export function MontageView({
 
   const selectedItem = sortedItems.find((i) => i.id === selectedItemId) || null;
   const selectedClip = selectedItem ? clipMap.get(selectedItem.clipId) || null : null;
+
+  const displayItems = useMemo(() => {
+    if (!trimPreview) return sortedItems;
+    return resequenceTimelineItems(
+      sortedItems.map((item) =>
+        item.id === trimPreview.itemId ? { ...item, ...trimPreview.updates } : item
+      ),
+      true
+    );
+  }, [sortedItems, trimPreview]);
+  const displayDuration = useMemo(
+    () => getTotalTimelineDuration(displayItems),
+    [displayItems]
+  );
+  const displayCurrentTime = Math.min(currentTime, displayDuration);
 
   const activeItem = useMemo(() => {
     if (sortedItems.length === 0) return undefined;
@@ -202,8 +236,8 @@ export function MontageView({
   );
 
   const timeRulerTicks = useMemo(
-    () => computeTimeRulerTicks(totalDuration, timelineZoom),
-    [totalDuration, timelineZoom]
+    () => computeTimeRulerTicks(displayDuration, timelineZoom),
+    [displayDuration, timelineZoom]
   );
 
   // Keep the playhead UI at 30 Hz; media elements continue playing at native frame rate.
@@ -429,7 +463,7 @@ export function MontageView({
       const target = e.target as HTMLElement;
       if (
         target.isContentEditable ||
-        target.closest('input, textarea, select, [contenteditable="true"]')
+        target.closest('input, textarea, select, [contenteditable="true"], [role="slider"]')
       ) {
         return;
       }
@@ -485,6 +519,81 @@ export function MontageView({
     handleSeek(ratio * totalDuration);
   };
 
+  const beginTimelineTrim = (
+    event: React.PointerEvent<HTMLDivElement>,
+    item: TimelineItem,
+    clip: MediaClip,
+    edge: TimelineTrimEdge
+  ) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const trackWidth = videoTrackRef.current?.getBoundingClientRect().width || 0;
+    if (trackWidth <= 0 || displayDuration <= 0) return;
+
+    trimDragRef.current = {
+      item,
+      clip,
+      edge,
+      startX: event.clientX,
+      secondsPerPixel: displayDuration / trackWidth
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setSelectedItemId(item.id);
+  };
+
+  const previewTimelineTrim = (event: React.PointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const drag = trimDragRef.current;
+    if (!drag) return;
+    setTrimPreview({
+      itemId: drag.item.id,
+      updates: trimTimelineItemAtEdge(
+        drag.item,
+        drag.clip,
+        drag.edge,
+        (event.clientX - drag.startX) * drag.secondsPerPixel
+      )
+    });
+  };
+
+  const finishTimelineTrim = (
+    event: React.PointerEvent<HTMLDivElement>,
+    commit: boolean
+  ) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const drag = trimDragRef.current;
+    if (!drag) return;
+
+    const delta = (event.clientX - drag.startX) * drag.secondsPerPixel;
+    if (commit && Math.abs(delta) >= 0.01) {
+      onUpdateTimelineItem(
+        drag.item.id,
+        trimTimelineItemAtEdge(drag.item, drag.clip, drag.edge, delta)
+      );
+    }
+    trimDragRef.current = null;
+    setTrimPreview(null);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  };
+
+  const nudgeTimelineTrim = (
+    event: React.KeyboardEvent<HTMLDivElement>,
+    item: TimelineItem,
+    clip: MediaClip,
+    edge: TimelineTrimEdge
+  ) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    event.stopPropagation();
+    const direction = event.key === 'ArrowRight' ? 1 : -1;
+    const step = direction * (event.shiftKey ? 1 : 1 / targetFps);
+    onUpdateTimelineItem(item.id, trimTimelineItemAtEdge(item, clip, edge, step));
+  };
+
   useEffect(() => {
     if (!isNewSeqOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -518,7 +627,7 @@ export function MontageView({
 
   const triggerQuickImport = () => quickImportRef.current?.click();
 
-  const trackMinWidthPx = Math.max(320, sortedItems.length * 80);
+  const trackMinWidthPx = Math.max(320, displayItems.length * 80);
   const progressPct = totalDuration > 0 ? Math.min(100, (currentTime / totalDuration) * 100) : 0;
 
   const resourceNode = (
@@ -662,7 +771,7 @@ export function MontageView({
             data-testid="timeline-clip-count"
             className="text-[11px] font-mono tabular-nums text-zinc-400"
           >
-            {sortedItems.length} ujęć · {formatTimeSimple(totalDuration)}
+            {displayItems.length} ujęć · {formatTimeSimple(displayDuration)}
           </span>
           <div className="flex items-center bg-[#0b0c0f] border border-white/[0.08] rounded-lg p-0.5">
             <button
@@ -690,14 +799,14 @@ export function MontageView({
 
       {/* Horizontally Scrollable Multi-Track Area */}
       <div className="w-full overflow-x-auto overflow-y-hidden custom-scrollbar pb-1 space-y-1.5 select-none">
-        {totalDuration > 0 && (
+        {displayDuration > 0 && (
           <div
             role="slider"
             tabIndex={0}
             aria-label="Kursor czasu na osi montażu"
             aria-valuemin={0}
-            aria-valuemax={Number(totalDuration.toFixed(2))}
-            aria-valuenow={Number(currentTime.toFixed(2))}
+            aria-valuemax={Number(displayDuration.toFixed(2))}
+            aria-valuenow={Number(displayCurrentTime.toFixed(2))}
             style={{ width: `${timelineZoom}%`, minWidth: `${trackMinWidthPx}px` }}
             onPointerDown={(e) => {
               e.currentTarget.setPointerCapture?.(e.pointerId);
@@ -720,7 +829,7 @@ export function MontageView({
             {timeRulerTicks.map((t) => (
               <div
                 key={t}
-                style={{ left: `${(t / totalDuration) * 100}%` }}
+                style={{ left: `${(t / displayDuration) * 100}%` }}
                 className="absolute top-0 bottom-0 flex flex-col justify-between pointer-events-none"
               >
                 <span className="text-[9px] font-mono tabular-nums text-zinc-400 pl-1 pt-0.5 leading-none">
@@ -731,7 +840,7 @@ export function MontageView({
             ))}
             <div
               className="absolute top-0 bottom-0 w-0.5 bg-[#2dd4bf] pointer-events-none"
-              style={{ left: `${(currentTime / totalDuration) * 100}%` }}
+              style={{ left: `${(displayCurrentTime / displayDuration) * 100}%` }}
             >
               <span className="block w-2.5 h-2 -ml-[4px] bg-[#2dd4bf] rounded-b-sm" />
             </div>
@@ -741,6 +850,7 @@ export function MontageView({
         {/* TRACK 1: VIDEO & PHOTOS */}
         <div
           data-testid="video-timeline-track"
+          ref={videoTrackRef}
           style={{ width: `${timelineZoom}%`, minWidth: `${trackMinWidthPx}px` }}
           onClick={(e) => handleTrackPointerSeek(e.clientX, e.currentTarget.getBoundingClientRect())}
           onTouchStart={(e) => {
@@ -755,21 +865,23 @@ export function MontageView({
           }}
           className="relative h-16 sm:h-[72px] bg-[#0b0c0f] rounded-xl border border-white/[0.08] overflow-hidden flex cursor-pointer touch-none"
         >
-          {sortedItems.length === 0 ? (
+          {displayItems.length === 0 ? (
             <div className="w-full h-full flex items-center justify-center text-xs text-zinc-500">
               Brak ujęć na osi czasu — kliknij „+ Dodaj plik” powyżej
             </div>
           ) : (
-            sortedItems.map((item, idx) => {
+            displayItems.map((item, idx) => {
               const clip = clipMap.get(item.clipId);
               const widthPct =
-                totalDuration > 0 ? (item.duration / totalDuration) * 100 : 100 / sortedItems.length;
+                displayDuration > 0 ? (item.duration / displayDuration) * 100 : 100 / displayItems.length;
               const isSelected = item.id === selectedItemId;
+              const isTrimming = trimDragRef.current?.item.id === item.id;
+              const trimEdges: TimelineTrimEdge[] =
+                clip?.type === 'video' ? ['start', 'end'] : clip?.type === 'image' ? ['end'] : [];
 
               return (
-                <button
+                <div
                   key={item.id}
-                  type="button"
                   draggable
                   onDragStart={(e) => {
                     e.stopPropagation();
@@ -792,47 +904,89 @@ export function MontageView({
                       toast.showSuccess(`Przeniesiono ujęcie na pozycję #${idx + 1}.`);
                     }
                   }}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setSelectedItemId(item.id);
-                    handleSeek(item.timelineStart);
-                  }}
                   style={{ width: `${widthPct}%`, minWidth: '58px' }}
-                  className={`h-full shrink-0 text-left relative border-r border-black/60 p-1.5 flex flex-col justify-between overflow-hidden cursor-grab active:cursor-grabbing transition-colors ${
+                  className={`h-full shrink-0 relative border-r border-black/60 overflow-hidden transition-colors ${
                     draggedIdx === idx ? 'opacity-40' : ''
                   } ${
                     dragOverIdx === idx ? 'ring-2 ring-inset ring-amber-400' : ''
                   } ${
                     isSelected
-                      ? 'bg-[#1a1d24] ring-2 ring-inset ring-[#14b8a6] z-10'
-                      : 'bg-[#161920] hover:bg-[#1e222b]'
+                      ? 'ring-2 ring-inset ring-[#14b8a6] z-10'
+                      : 'bg-[#161920]'
                   }`}
                 >
-                  {clip?.thumbnailUrl && (
-                    <div
-                      className="absolute inset-0 bg-cover bg-center opacity-35 pointer-events-none"
-                      style={{ backgroundImage: `url(${clip.thumbnailUrl})` }}
-                    />
-                  )}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/60 pointer-events-none" />
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSelectedItemId(item.id);
+                      handleSeek(item.timelineStart);
+                    }}
+                    className={`absolute inset-0 w-full h-full text-left p-1.5 flex flex-col justify-between overflow-hidden cursor-grab active:cursor-grabbing transition-colors ${
+                      isSelected ? 'bg-[#1a1d24]/70' : 'bg-[#161920]/20 hover:bg-[#1e222b]/50'
+                    }`}
+                    aria-label={`Ujęcie ${idx + 1}: ${clip?.name || 'Ujęcie'}, ${formatTimeSimple(item.duration)}`}
+                  >
+                    {clip?.thumbnailUrl && (
+                      <div
+                        className="absolute inset-0 bg-cover bg-center opacity-35 pointer-events-none"
+                        style={{ backgroundImage: `url(${clip.thumbnailUrl})` }}
+                      />
+                    )}
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/60 pointer-events-none" />
 
-                  <div className="relative z-10 flex items-center justify-between gap-1 text-[10px] font-mono tabular-nums">
-                    <span className="text-zinc-200 font-semibold flex items-center gap-1">
-                      <span>#{idx + 1}</span>
-                      {(item.transitionIn !== 'cut' || item.titleCard?.enabled || item.outroCard?.enabled) && (
-                        <span
-                          className="w-1.5 h-1.5 rounded-full bg-[#2dd4bf]"
-                          title={`Przejście: ${item.transitionIn}`}
-                        />
-                      )}
-                    </span>
-                    <span className="text-[#2dd4bf] font-semibold">{formatTimeSimple(item.duration)}</span>
-                  </div>
+                    <div className="relative z-10 flex items-center justify-between gap-1 text-[10px] font-mono tabular-nums">
+                      <span className="text-zinc-200 font-semibold flex items-center gap-1">
+                        <span>#{idx + 1}</span>
+                        {(item.transitionIn !== 'cut' || item.titleCard?.enabled || item.outroCard?.enabled) && (
+                          <span
+                            className="w-1.5 h-1.5 rounded-full bg-[#2dd4bf]"
+                            title={`Przejście: ${item.transitionIn}`}
+                          />
+                        )}
+                      </span>
+                      <span className="text-[#2dd4bf] font-semibold">{formatTimeSimple(item.duration)}</span>
+                    </div>
 
-                  <p className="relative z-10 text-[11px] font-medium text-white truncate">
-                    {clip?.name || 'Ujęcie'}
-                  </p>
-                </button>
+                    <p className="relative z-10 text-[11px] font-medium text-white truncate">
+                      {clip?.name || 'Ujęcie'}
+                    </p>
+                  </button>
+
+                  {clip &&
+                    trimEdges.map((edge) => (
+                      <div
+                        key={edge}
+                        role="slider"
+                        tabIndex={0}
+                        aria-label={`Przytnij ${edge === 'start' ? 'początek' : 'koniec'} ${clip.type === 'image' ? 'zdjęcia' : 'klipu'} ${clip.name}`}
+                        aria-valuemin={0}
+                        aria-valuemax={clip.type === 'image' ? 20 : clip.duration}
+                        aria-valuenow={edge === 'start' ? item.sourceStart : item.sourceEnd}
+                        title={`Przeciągnij, aby przyciąć ${edge === 'start' ? 'początek' : 'koniec'} klipu`}
+                        onPointerDown={(event) => beginTimelineTrim(event, item, clip, edge)}
+                        onPointerMove={previewTimelineTrim}
+                        onPointerUp={(event) => finishTimelineTrim(event, true)}
+                        onPointerCancel={(event) => finishTimelineTrim(event, false)}
+                        onLostPointerCapture={(event) => {
+                          if (trimDragRef.current?.item.id === item.id) {
+                            finishTimelineTrim(event, false);
+                          }
+                        }}
+                        onKeyDown={(event) => nudgeTimelineTrim(event, item, clip, edge)}
+                        onClick={(event) => event.stopPropagation()}
+                        className={`absolute top-0 bottom-0 z-30 w-3 cursor-ew-resize touch-none outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white ${
+                          edge === 'start' ? 'left-0' : 'right-0'
+                        } ${
+                          isTrimming
+                            ? 'bg-[#2dd4bf]/60'
+                            : isSelected
+                              ? 'bg-[#2dd4bf]/50'
+                              : 'bg-transparent hover:bg-[#2dd4bf]/45'
+                        }`}
+                      />
+                    ))}
+                </div>
               );
             })
           )}
@@ -840,7 +994,7 @@ export function MontageView({
           {totalDuration > 0 && (
             <div
               className="absolute top-0 bottom-0 w-0.5 bg-[#2dd4bf] pointer-events-none z-20"
-              style={{ left: `${(currentTime / totalDuration) * 100}%` }}
+              style={{ left: `${(displayCurrentTime / displayDuration) * 100}%` }}
             />
           )}
         </div>

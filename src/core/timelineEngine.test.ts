@@ -17,6 +17,7 @@ import {
   slugifyFileName,
   splitTimelineItemAtTime,
   switchProjectSequence,
+  trimTimelineItemAtEdge,
   syncMediaUsage,
   wrapSubtitleLines
 } from './timelineEngine';
@@ -91,6 +92,45 @@ test('splitTimelineItemAtTime splits respecting playback speed and guards edge m
   assert.equal(split.items[1].sourceStart, 5);
   assert.equal(split.items[1].timelineStart, 2.5);
   assert.equal(split.items[1].duration, 3.5);
+});
+
+test('trimTimelineItemAtEdge respects speed, media bounds, and the minimum duration', () => {
+  const clip = makeClip('clip', 10);
+  const item = makeItem('item', clip.id, 0, 4, 2);
+
+  assert.deepEqual(trimTimelineItemAtEdge(item, clip, 'start', 0.5), {
+    sourceStart: 1,
+    sourceEnd: 8,
+    duration: 3.5
+  });
+  assert.deepEqual(trimTimelineItemAtEdge(item, clip, 'start', -1), {
+    sourceStart: 0,
+    sourceEnd: 8,
+    duration: 4
+  });
+  assert.deepEqual(trimTimelineItemAtEdge(item, clip, 'end', 2), {
+    sourceStart: 0,
+    sourceEnd: 10,
+    duration: 5
+  });
+  assert.deepEqual(trimTimelineItemAtEdge(item, clip, 'end', -10), {
+    sourceStart: 0,
+    sourceEnd: 0.4,
+    duration: 0.2
+  });
+
+  const image = makeClip('still', 5, 'image');
+  const imageItem = makeItem('still-item', image.id, 0, 4);
+  assert.deepEqual(trimTimelineItemAtEdge(imageItem, image, 'end', 1), {
+    sourceStart: 0,
+    sourceEnd: 5,
+    duration: 5
+  });
+  assert.deepEqual(trimTimelineItemAtEdge(imageItem, image, 'end', -10), {
+    sourceStart: 0,
+    sourceEnd: 0.2,
+    duration: 0.2
+  });
 });
 
 test('reorderTimelineItems moves clips and recalculates timelineStart', () => {

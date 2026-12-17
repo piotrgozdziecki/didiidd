@@ -197,6 +197,79 @@ export function splitTimelineItemAtTime(
   };
 }
 
+export type TimelineTrimEdge = 'start' | 'end';
+
+export function trimTimelineItemAtEdge(
+  item: TimelineItem,
+  clip: MediaClip,
+  edge: TimelineTrimEdge,
+  deltaTimelineSec: number
+): Pick<TimelineItem, 'sourceStart' | 'sourceEnd' | 'duration'> {
+  if (!Number.isFinite(deltaTimelineSec) || clip.duration <= 0) {
+    return {
+      sourceStart: item.sourceStart,
+      sourceEnd: item.sourceEnd,
+      duration: item.duration
+    };
+  }
+
+  if (clip.type === 'image') {
+    if (edge === 'start') {
+      return {
+        sourceStart: item.sourceStart,
+        sourceEnd: item.sourceEnd,
+        duration: item.duration
+      };
+    }
+    const duration = roundTime(Math.max(0.2, Math.min(20, item.duration + deltaTimelineSec)));
+    return {
+      sourceStart: item.sourceStart,
+      sourceEnd: roundTime(item.sourceStart + duration),
+      duration
+    };
+  }
+  if (clip.type !== 'video') {
+    return {
+      sourceStart: item.sourceStart,
+      sourceEnd: item.sourceEnd,
+      duration: item.duration
+    };
+  }
+
+  const speed = Math.max(0.25, Math.min(4, Number(item.speed) || 1));
+  const minSourceDuration = Math.min(clip.duration, 0.2 * speed);
+  const sourceStart = Math.max(
+    0,
+    Math.min(clip.duration - minSourceDuration, item.sourceStart)
+  );
+  const sourceEnd = Math.max(
+    sourceStart + minSourceDuration,
+    Math.min(clip.duration, item.sourceEnd)
+  );
+
+  if (edge === 'start') {
+    const nextStart = Math.max(
+      0,
+      Math.min(sourceEnd - minSourceDuration, sourceStart + deltaTimelineSec * speed)
+    );
+    return {
+      sourceStart: roundTime(nextStart),
+      sourceEnd: roundTime(sourceEnd),
+      duration: roundTime((sourceEnd - nextStart) / speed)
+    };
+  }
+
+  const nextEnd = Math.max(
+    sourceStart + minSourceDuration,
+    Math.min(clip.duration, sourceEnd + deltaTimelineSec * speed)
+  );
+  return {
+    sourceStart: roundTime(sourceStart),
+    sourceEnd: roundTime(nextEnd),
+    duration: roundTime((nextEnd - sourceStart) / speed)
+  };
+}
+
 export function syncMediaUsage(
   mediaLibrary: MediaClip[],
   timelineItems: TimelineItem[]
