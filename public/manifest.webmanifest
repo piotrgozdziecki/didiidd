@@ -2,7 +2,7 @@
   "name": "Kapi-Studio — Studio Montażu Wideo i Zdjęć",
   "short_name": "Kapi-Studio",
   "description": "Nowoczesne studio montażu wideo i zdjęć z wielościeżkową osią czasu, korekcją barwną, napisami SRT, muzyką i eksportem w przeglądarce.",
-  "start_url": "/",
+  "start_url": "./",
   "display": "standalone",
   "background_color": "#0b0c0f",
   "theme_color": "#0b0c0f",
@@ -10,7 +10,7 @@
   "lang": "pl",
   "icons": [
     {
-      "src": "/icon.svg",
+      "src": "icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"
