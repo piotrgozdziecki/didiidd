@@ -140,6 +140,7 @@ export function GoogleDriveModal({
   const [savedProjects, setSavedProjects] = useState<GoogleDriveProject[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState('');
   const [mediaFiles, setMediaFiles] = useState<DriveMediaFile[]>([]);
+  const [nextMediaPageToken, setNextMediaPageToken] = useState<string | null>(null);
   const [mediaSearch, setMediaSearch] = useState('');
   const [loadingProjects, setLoadingProjects] = useState(false);
   const [loadingMedia, setLoadingMedia] = useState(false);
@@ -198,11 +199,19 @@ export function GoogleDriveModal({
     []
   );
 
-  const fetchMedia = useCallback(async (accessToken: string, query = '') => {
+  const fetchMedia = useCallback(async (
+    accessToken: string,
+    query = '',
+    pageToken?: string
+  ) => {
     setLoadingMedia(true);
     try {
-      const files = await listDriveMediaFiles(accessToken, query);
-      setMediaFiles(files);
+      const page = await listDriveMediaFiles(accessToken, query, pageToken);
+      setMediaFiles((current) => {
+        const merged = pageToken ? [...current, ...page.files] : page.files;
+        return Array.from(new Map(merged.map((file) => [file.id, file])).values());
+      });
+      setNextMediaPageToken(page.nextPageToken || null);
     } finally {
       setLoadingMedia(false);
     }
@@ -370,12 +379,24 @@ export function GoogleDriveModal({
     }
     setBusy('refresh-media');
     setError('');
+    setMediaFiles([]);
+    setNextMediaPageToken(null);
     try {
       await fetchMedia(token, mediaSearch);
     } catch (reason) {
       handleApiError(reason, 'Nie udało się wyszukać plików na Dysku Google.');
     } finally {
       setBusy(null);
+    }
+  };
+
+  const handleLoadMoreMedia = async () => {
+    if (!token || !nextMediaPageToken || loadingMedia) return;
+    setError('');
+    try {
+      await fetchMedia(token, mediaSearch, nextMediaPageToken);
+    } catch (reason) {
+      handleApiError(reason, 'Nie udało się pobrać kolejnej strony plików z Dysku Google.');
     }
   };
 
@@ -458,6 +479,11 @@ export function GoogleDriveModal({
                   importować materiały wideo, zdjęcia i audio bezpośrednio ze swojego Dysku Google.
                 </p>
               </div>
+
+              <p className="mx-auto max-w-md text-[11px] leading-relaxed text-zinc-500">
+                Aby wyszukiwać także istniejące materiały na całym Dysku, Kapi-Studio prosi o dostęp do plików.
+                Uprawnienie możesz w każdej chwili cofnąć na koncie Google.
+              </p>
 
               <div className="flex justify-center pt-1">
                 <GoogleSignInButton
@@ -691,7 +717,7 @@ export function GoogleDriveModal({
                     </button>
                   </form>
 
-                  {loadingMedia ? (
+                  {loadingMedia && mediaFiles.length === 0 ? (
                     <div className="space-y-2 py-1">
                       {[0, 1, 2, 3].map((skeleton) => (
                         <div
@@ -757,6 +783,18 @@ export function GoogleDriveModal({
                         );
                       })}
                     </div>
+                  )}
+
+                  {nextMediaPageToken && (
+                    <button
+                      type="button"
+                      onClick={() => void handleLoadMoreMedia()}
+                      disabled={isBusy || loadingMedia}
+                      className="flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-white/10 bg-[#15171B] px-3 text-xs font-semibold text-zinc-300 hover:bg-[#202328] hover:text-white disabled:opacity-50 cursor-pointer"
+                    >
+                      {loadingMedia && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
+                      {loadingMedia ? 'Pobieranie kolejnych plików…' : 'Załaduj kolejne 40 plików'}
+                    </button>
                   )}
                 </section>
               )}
