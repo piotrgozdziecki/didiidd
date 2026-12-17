@@ -11,6 +11,7 @@ const DRIVE_UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3';
 const DRIVE_SCOPE = 'openid email profile https://www.googleapis.com/auth/drive.file';
 const PROJECT_FORMAT = 'kapi-studio-drive-project';
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
+let googleScriptPromise: Promise<void> | null = null;
 
 export interface GoogleTokenResponse {
   access_token?: string;
@@ -78,28 +79,34 @@ export function isGoogleDriveConfigured(): boolean {
 export async function loadGoogleIdentityScript(): Promise<void> {
   if (window.google?.accounts?.oauth2) return;
 
-  await new Promise<void>((resolve, reject) => {
-    const existing = document.querySelector<HTMLScriptElement>(
-      'script[data-kapi-google-identity="true"]'
-    );
+  if (!googleScriptPromise) {
+    googleScriptPromise = new Promise<void>((resolve, reject) => {
+      const existing = document.querySelector<HTMLScriptElement>(
+        'script[data-kapi-google-identity="true"]'
+      );
+      const script = existing || document.createElement('script');
 
-    if (existing) {
-      existing.addEventListener('load', () => resolve(), { once: true });
-      existing.addEventListener('error', () => reject(new Error('Nie udało się załadować logowania Google.')), { once: true });
-      return;
-    }
+      const onLoad = () => resolve();
+      const onError = () => reject(new Error('Nie udało się załadować logowania Google.'));
+      script.addEventListener('load', onLoad, { once: true });
+      script.addEventListener('error', onError, { once: true });
 
-    const script = document.createElement('script');
-    script.src = GOOGLE_IDENTITY_URL;
-    script.async = true;
-    script.defer = true;
-    script.dataset.kapiGoogleIdentity = 'true';
-    script.onload = () => resolve();
-    script.onerror = () => reject(new Error('Nie udało się załadować logowania Google.'));
-    document.head.appendChild(script);
-  });
+      if (!existing) {
+        script.src = GOOGLE_IDENTITY_URL;
+        script.async = true;
+        script.defer = true;
+        script.dataset.kapiGoogleIdentity = 'true';
+        document.head.appendChild(script);
+      }
+    }).catch((error) => {
+      googleScriptPromise = null;
+      throw error;
+    });
+  }
 
+  await googleScriptPromise;
   if (!window.google?.accounts?.oauth2) {
+    googleScriptPromise = null;
     throw new Error('Biblioteka logowania Google nie jest dostępna w tej przeglądarce.');
   }
 }
@@ -273,13 +280,53 @@ async function uploadDriveFile(
       kapiAssetKey: assetKey
     }
   };
+  const fields = 'id,name,mimeType,size,modifiedTime,appProperties';
+
+  // Use resumable uploads for larger video/audio assets. This avoids buffering
+  // a huge multipart body and follows Drive's recommended large-file flow.
+  if (blob.size > 5 * 1024 * 1024) {
+    const sessionUrl = existingFile
+      ? `${DRIVE_UPLOAD_API}/files/${encodeURIComponent(existingFile.id)}?uploadType=resumable&fields=${fields}`
+      : `${DRIVE_UPLOAD_API}/files?uploadType=resumable&fields=${fields}`;
+    const sessionResponse = await fetch(sessionUrl, {
+      method: existingFile ? 'PATCH' : 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+        'X-Upload-Content-Type': mimeType,
+        'X-Upload-Content-Length': String(blob.size)
+      },
+      body: JSON.stringify(metadata)
+    });
+    if (!sessionResponse.ok) {
+      const body = await sessionResponse.text().catch(() => '');
+      throw new Error(googleErrorMessage(sessionResponse.status, body));
+    }
+    const uploadUrl = sessionResponse.headers.get('Location');
+    if (!uploadUrl) throw new Error('Google Drive nie zwrócił adresu sesji przesyłania pliku.');
+
+    const uploadResponse = await fetch(uploadUrl, {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': mimeType
+      },
+      body: blob
+    });
+    if (!uploadResponse.ok) {
+      const body = await uploadResponse.text().catch(() => '');
+      throw new Error(googleErrorMessage(uploadResponse.status, body));
+    }
+    return (await uploadResponse.json()) as DriveFile;
+  }
+
   const form = new FormData();
   form.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
   form.append('file', blob, fileName);
 
   const endpoint = existingFile
-    ? `${DRIVE_UPLOAD_API}/files/${encodeURIComponent(existingFile.id)}?uploadType=multipart&fields=id,name,mimeType,size,modifiedTime,appProperties`
-    : `${DRIVE_UPLOAD_API}/files?uploadType=multipart&fields=id,name,mimeType,size,modifiedTime,appProperties`;
+    ? `${DRIVE_UPLOAD_API}/files/${encodeURIComponent(existingFile.id)}?uploadType=multipart&fields=${fields}`
+    : `${DRIVE_UPLOAD_API}/files?uploadType=multipart&fields=${fields}`;
 
   const response = await fetch(endpoint, {
     method: existingFile ? 'PATCH' : 'POST',
