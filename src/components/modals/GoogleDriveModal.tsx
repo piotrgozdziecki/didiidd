@@ -18,7 +18,7 @@ interface GoogleDriveModalProps {
   isOpen: boolean;
   onClose: () => void;
   project: ProjectState;
-  onImportProject: (project: ProjectState) => void;
+  onImportProject: (project: ProjectState) => Promise<void>;
 }
 
 type BusyAction = 'connect' | 'save' | 'refresh' | 'load' | null;
@@ -181,7 +181,7 @@ export function GoogleDriveModal({
     try {
       const token = requireValidToken();
       const loaded = await loadProjectFromGoogleDrive(selectedProjectId, token);
-      onImportProject(loaded);
+      await onImportProject(loaded);
       setNotice(`Wczytano „${loaded.name}”. Bieżący projekt został zastąpiony w edytorze.`);
       onClose();
     } catch (reason) {
