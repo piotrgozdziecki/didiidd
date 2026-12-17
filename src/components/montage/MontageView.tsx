@@ -773,7 +773,7 @@ export function MontageView({
   );
 
   const timelineNode = (
-    <div className="bg-[#191b20] border border-white/[0.08] rounded-xl p-2.5 sm:p-3 space-y-2">
+    <div className="bg-[#141823] border border-white/[0.08] rounded-xl p-2.5 sm:p-3 space-y-2">
       {/* Timeline Toolbar: Direct Import + Sequence + Primary Cut Actions + Zoom */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex items-center gap-1.5 flex-wrap">
@@ -781,14 +781,14 @@ export function MontageView({
             type="button"
             disabled={isImporting}
             onClick={triggerQuickImport}
-            className="h-8 px-2.5 rounded-lg bg-[#00d6a5] hover:bg-[#43edc4] text-[#07110e] font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap transition-colors"
+            className="h-8 px-2.5 rounded-lg bg-[#6685FF] hover:bg-[#91A8FF] text-[#070B16] font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap transition-colors"
           >
             <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
             <span>{isImporting ? 'Wczytywanie...' : 'Dodaj plik'}</span>
           </button>
 
-          <div className="flex items-center gap-1.5 bg-[#101114] border border-white/[0.08] rounded-lg px-2 h-8">
-            <Film className="w-3.5 h-3.5 text-[#43edc4] shrink-0" />
+          <div className="flex items-center gap-1.5 bg-[#0B0D12] border border-white/[0.08] rounded-lg px-2 h-8">
+            <Film className="w-3.5 h-3.5 text-[#91A8FF] shrink-0" />
             <select
               aria-label="Aktywna sekwencja"
               value={project.activeSequenceId}
@@ -796,7 +796,7 @@ export function MontageView({
               className="bg-transparent text-white text-xs font-medium focus:outline-none max-w-[130px] cursor-pointer"
             >
               {project.sequences.map((seq) => (
-                <option key={seq.id} value={seq.id} className="bg-[#191b20] text-white">
+                <option key={seq.id} value={seq.id} className="bg-[#141823] text-white">
                   {seq.name} ({seq.aspectRatio})
                 </option>
               ))}
@@ -810,10 +810,10 @@ export function MontageView({
               setNewSeqAspect(aspectMode);
               setIsNewSeqOpen(true);
             }}
-            className="h-8 px-2 rounded-lg bg-[#23262d] hover:bg-[#2d323a] border border-white/[0.08] text-zinc-200 flex items-center gap-1 cursor-pointer whitespace-nowrap"
+            className="h-8 px-2 rounded-lg bg-[#1C2230] hover:bg-[#283247] border border-white/[0.08] text-zinc-200 flex items-center gap-1 cursor-pointer whitespace-nowrap"
             title="Utwórz nową sekwencję"
           >
-            <Plus className="w-3.5 h-3.5 text-[#43edc4]" />
+            <Plus className="w-3.5 h-3.5 text-[#91A8FF]" />
             <span className="hidden sm:inline">Sekwencja</span>
           </button>
 
@@ -823,7 +823,7 @@ export function MontageView({
             type="button"
             onClick={handleSplitAtPlayhead}
             disabled={!activeItem}
-            className="h-8 px-2.5 rounded-lg bg-[#23262d] hover:bg-[#00d6a5] hover:text-[#07110e] border border-white/[0.08] text-zinc-100 font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-40 whitespace-nowrap transition-colors"
+            className="h-8 px-2.5 rounded-lg bg-[#1C2230] hover:bg-[#6685FF] hover:text-[#070B16] border border-white/[0.08] text-zinc-100 font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-40 whitespace-nowrap transition-colors"
             title="Rozetnij ujęcie w miejscu kursora (Ctrl+K lub B)"
           >
             <Scissors className="w-3.5 h-3.5" />
@@ -839,9 +839,9 @@ export function MontageView({
             }}
             disabled={!selectedItem}
             title="Klonuj ujęcie (Ctrl+D)"
-            className="h-8 px-2 rounded-lg bg-[#23262d] hover:bg-[#2d323a] border border-white/[0.08] text-zinc-200 flex items-center gap-1 cursor-pointer disabled:opacity-40 whitespace-nowrap"
+            className="h-8 px-2 rounded-lg bg-[#1C2230] hover:bg-[#283247] border border-white/[0.08] text-zinc-200 flex items-center gap-1 cursor-pointer disabled:opacity-40 whitespace-nowrap"
           >
-            <Copy className="w-3.5 h-3.5 text-[#43edc4]" />
+            <Copy className="w-3.5 h-3.5 text-[#91A8FF]" />
             <span className="hidden sm:inline">Klonuj</span>
           </button>
 
@@ -854,7 +854,7 @@ export function MontageView({
             }}
             disabled={!selectedItem}
             aria-label="Usuń zaznaczone ujęcie"
-            className="h-8 px-2 rounded-lg bg-[#23262d] hover:bg-rose-600 hover:text-white border border-white/[0.08] text-rose-300 flex items-center gap-1 cursor-pointer disabled:opacity-40 whitespace-nowrap transition-colors"
+            className="h-8 px-2 rounded-lg bg-[#1C2230] hover:bg-rose-600 hover:text-white border border-white/[0.08] text-rose-300 flex items-center gap-1 cursor-pointer disabled:opacity-40 whitespace-nowrap transition-colors"
           >
             <Trash2 className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Usuń</span>
@@ -868,7 +868,7 @@ export function MontageView({
           >
             {displayItems.length} ujęć · {formatTimeSimple(displayDuration)}
           </span>
-          <div className="flex items-center bg-[#101114] border border-white/[0.08] rounded-lg p-0.5">
+          <div className="flex items-center bg-[#0B0D12] border border-white/[0.08] rounded-lg p-0.5">
             <button
               type="button"
               onClick={() => setTimelineZoom((z) => Math.max(50, z - 25))}
@@ -882,7 +882,7 @@ export function MontageView({
               onClick={() => setTimelineZoom(100)}
               aria-label="Dopasuj oś czasu do szerokości panelu"
               title="Dopasuj do panelu"
-              className="p-1 text-zinc-400 hover:text-[#43edc4] cursor-pointer"
+              className="p-1 text-zinc-400 hover:text-[#91A8FF] cursor-pointer"
             >
               <Maximize2 className="w-3.5 h-3.5" />
             </button>
@@ -928,7 +928,7 @@ export function MontageView({
               }
             }}
             onPointerCancel={() => setIsScrubbingRuler(false)}
-            className="relative h-6 bg-[#101114] rounded-md border border-white/[0.06] cursor-ew-resize overflow-hidden touch-none"
+            className="relative h-6 bg-[#0B0D12] rounded-md border border-white/[0.06] cursor-ew-resize overflow-hidden touch-none"
           >
             {timeRulerTicks.map((t) => (
               <div
@@ -943,10 +943,10 @@ export function MontageView({
               </div>
             ))}
             <div
-              className="absolute top-0 bottom-0 w-0.5 bg-[#43edc4] pointer-events-none"
+              className="absolute top-0 bottom-0 w-0.5 bg-[#91A8FF] pointer-events-none"
               style={{ left: `${(displayCurrentTime / displayDuration) * 100}%` }}
             >
-              <span className="block w-2.5 h-2 -ml-[4px] bg-[#43edc4] rounded-b-sm" />
+              <span className="block w-2.5 h-2 -ml-[4px] bg-[#91A8FF] rounded-b-sm" />
             </div>
           </div>
         )}
@@ -967,7 +967,7 @@ export function MontageView({
               handleTrackPointerSeek(e.touches[0].clientX, e.currentTarget.getBoundingClientRect());
             }
           }}
-          className="relative h-16 sm:h-[72px] bg-[#101114] rounded-xl border border-white/[0.08] overflow-hidden flex cursor-pointer touch-none"
+          className="relative h-16 sm:h-[72px] bg-[#0B0D12] rounded-xl border border-white/[0.08] overflow-hidden flex cursor-pointer touch-none"
         >
           {displayItems.length === 0 ? (
             <div className="w-full h-full flex items-center justify-center text-xs text-zinc-500">
@@ -1015,7 +1015,7 @@ export function MontageView({
                     dragOverIdx === idx ? 'ring-2 ring-inset ring-amber-400' : ''
                   } ${
                     isSelected
-                      ? 'ring-2 ring-inset ring-[#00d6a5] z-10'
+                      ? 'ring-2 ring-inset ring-[#6685FF] z-10'
                       : 'bg-[#20232a]'
                   }`}
                 >
@@ -1027,7 +1027,7 @@ export function MontageView({
                       handleSeek(item.timelineStart);
                     }}
                     className={`absolute inset-0 w-full h-full text-left p-1.5 flex flex-col justify-between overflow-hidden cursor-grab active:cursor-grabbing transition-colors ${
-                      isSelected ? 'bg-[#23262d]/70' : 'bg-[#20232a]/20 hover:bg-[#292d35]/50'
+                      isSelected ? 'bg-[#1C2230]/70' : 'bg-[#20232a]/20 hover:bg-[#292d35]/50'
                     }`}
                     aria-label={`Ujęcie ${idx + 1}: ${clip?.name || 'Ujęcie'}, ${formatTimeSimple(item.duration)}`}
                   >
@@ -1044,12 +1044,12 @@ export function MontageView({
                         <span>#{idx + 1}</span>
                         {(item.transitionIn !== 'cut' || item.titleCard?.enabled || item.outroCard?.enabled) && (
                           <span
-                            className="w-1.5 h-1.5 rounded-full bg-[#43edc4]"
+                            className="w-1.5 h-1.5 rounded-full bg-[#91A8FF]"
                             title={`Przejście: ${item.transitionIn}`}
                           />
                         )}
                       </span>
-                      <span className="text-[#43edc4] font-semibold">{formatTimeSimple(item.duration)}</span>
+                      <span className="text-[#91A8FF] font-semibold">{formatTimeSimple(item.duration)}</span>
                     </div>
 
                     <p className="relative z-10 text-[11px] font-medium text-white truncate">
@@ -1083,10 +1083,10 @@ export function MontageView({
                           edge === 'start' ? 'left-0' : 'right-0'
                         } ${
                           isTrimming
-                            ? 'bg-[#43edc4]/60'
+                            ? 'bg-[#91A8FF]/60'
                             : isSelected
-                              ? 'bg-[#43edc4]/50'
-                              : 'bg-transparent hover:bg-[#43edc4]/45'
+                              ? 'bg-[#91A8FF]/50'
+                              : 'bg-transparent hover:bg-[#91A8FF]/45'
                         }`}
                       />
                     ))}
@@ -1097,7 +1097,7 @@ export function MontageView({
 
           {totalDuration > 0 && (
             <div
-              className="absolute top-0 bottom-0 w-0.5 bg-[#43edc4] pointer-events-none z-20"
+              className="absolute top-0 bottom-0 w-0.5 bg-[#91A8FF] pointer-events-none z-20"
               style={{ left: `${(displayCurrentTime / displayDuration) * 100}%` }}
             />
           )}
@@ -1116,7 +1116,7 @@ export function MontageView({
             <button
               type="button"
               onClick={onOpenAudioStudio}
-              className="text-[11px] font-semibold text-[#43edc4] hover:text-white cursor-pointer shrink-0 whitespace-nowrap"
+              className="text-[11px] font-semibold text-[#91A8FF] hover:text-white cursor-pointer shrink-0 whitespace-nowrap"
             >
               + Audio
             </button>
@@ -1126,7 +1126,7 @@ export function MontageView({
             <button
               type="button"
               onClick={onOpenAudioStudio}
-              className="w-full h-8 rounded-lg border border-dashed border-white/[0.08] text-[11px] text-zinc-400 hover:text-[#43edc4] cursor-pointer"
+              className="w-full h-8 rounded-lg border border-dashed border-white/[0.08] text-[11px] text-zinc-400 hover:text-[#91A8FF] cursor-pointer"
             >
               Dodaj podkład muzyczny lub nagraj lektora
             </button>
@@ -1147,7 +1147,7 @@ export function MontageView({
                 return (
                   <div
                     key={track.id}
-                    className="h-8 relative rounded-lg border border-white/[0.06] bg-[#101114] overflow-hidden"
+                    className="h-8 relative rounded-lg border border-white/[0.06] bg-[#0B0D12] overflow-hidden"
                   >
                     <div
                       style={{
@@ -1264,7 +1264,7 @@ export function MontageView({
 
           <div
             style={{ width: `${timelineZoom}%`, minWidth: `${trackMinWidthPx}px` }}
-            className="relative h-9 bg-[#101114] rounded-lg border border-white/[0.06] overflow-hidden"
+            className="relative h-9 bg-[#0B0D12] rounded-lg border border-white/[0.06] overflow-hidden"
           >
             {project.textLayers.length === 0 ? (
               <button
@@ -1316,7 +1316,7 @@ export function MontageView({
   );
 
   return (
-    <div className="h-full w-full flex flex-col overflow-hidden bg-[#101114] p-1.5 sm:p-2 gap-1.5 sm:gap-2">
+    <div className="h-full w-full flex flex-col overflow-hidden bg-[#0B0D12] p-1.5 sm:p-2 gap-1.5 sm:gap-2">
       <input
         ref={quickImportRef}
         type="file"
@@ -1340,7 +1340,7 @@ export function MontageView({
         {/* Center Monitor */}
         <div
           ref={playerBoxRef}
-          className={`flex-1 min-w-0 min-h-[195px] lg:min-h-0 bg-[#191b20] border border-white/[0.08] rounded-xl flex flex-col overflow-hidden ${
+          className={`flex-1 min-w-0 min-h-[195px] lg:min-h-0 bg-[#141823] border border-white/[0.08] rounded-xl flex flex-col overflow-hidden ${
             isFullscreen ? 'fixed inset-0 z-[70] rounded-none border-none bg-black' : ''
           }`}
         >
@@ -1360,7 +1360,7 @@ export function MontageView({
                   onClick={() => onChangeAspectRatio(ratio)}
                   className={`px-1.5 py-0.5 rounded font-mono text-[11px] cursor-pointer transition-colors ${
                     aspectMode === ratio
-                      ? 'bg-[#00d6a5] text-[#07110e] font-bold'
+                      ? 'bg-[#6685FF] text-[#070B16] font-bold'
                       : 'text-zinc-400 hover:text-white'
                   }`}
                 >
@@ -1397,7 +1397,7 @@ export function MontageView({
                 ) : (
                   <div
                     aria-hidden="true"
-                    className="absolute inset-0 bg-gradient-to-br from-[#00d6a5]/20 via-[#191b20] to-black pointer-events-none"
+                    className="absolute inset-0 bg-gradient-to-br from-[#6685FF]/20 via-[#141823] to-black pointer-events-none"
                   />
                 )
               )}
@@ -1467,7 +1467,7 @@ export function MontageView({
                     type="button"
                     disabled={isImporting}
                     onClick={triggerQuickImport}
-                    className="px-4 py-2 rounded-xl bg-[#00d6a5] hover:bg-[#43edc4] text-[#07110e] text-xs font-bold cursor-pointer"
+                    className="px-4 py-2 rounded-xl bg-[#6685FF] hover:bg-[#91A8FF] text-[#070B16] text-xs font-bold cursor-pointer"
                   >
                     Dodaj film lub zdjęcie
                   </button>
@@ -1519,7 +1519,7 @@ export function MontageView({
                     {activeTitleCard.text}
                   </h3>
                   {activeTitleCard.subtitle && (
-                    <p className="text-xs sm:text-sm text-[#43edc4] font-medium mt-1 drop-shadow-[0_1px_6px_rgba(0,0,0,0.9)]">
+                    <p className="text-xs sm:text-sm text-[#91A8FF] font-medium mt-1 drop-shadow-[0_1px_6px_rgba(0,0,0,0.9)]">
                       {activeTitleCard.subtitle}
                     </p>
                   )}
@@ -1536,7 +1536,7 @@ export function MontageView({
                     {activeOutroCard.text}
                   </h3>
                   {activeOutroCard.subtitle && (
-                    <p className="text-xs sm:text-sm text-[#43edc4] font-medium mt-1 drop-shadow-[0_1px_6px_rgba(0,0,0,0.9)]">
+                    <p className="text-xs sm:text-sm text-[#91A8FF] font-medium mt-1 drop-shadow-[0_1px_6px_rgba(0,0,0,0.9)]">
                       {activeOutroCard.subtitle}
                     </p>
                   )}
@@ -1558,7 +1558,7 @@ export function MontageView({
                         backgroundColor: sub.backgroundColor
                       }}
                       className={`inline-block px-3 py-1 rounded-lg text-xs sm:text-sm font-semibold leading-snug ${
-                        sub.style === 'karaoke' ? 'border border-[#43edc4]/60' : ''
+                        sub.style === 'karaoke' ? 'border border-[#91A8FF]/60' : ''
                       }`}
                     >
                       {wrappedLines.map((line, lineIdx) => (
@@ -1582,7 +1582,7 @@ export function MontageView({
           </div>
 
           {/* Direct Player Progress Scrubber + Transport Controls */}
-          <div className="border-t border-white/[0.08] bg-[#191b20] shrink-0">
+          <div className="border-t border-white/[0.08] bg-[#141823] shrink-0">
             <div className="px-3 pt-2 pb-1 flex items-center gap-2">
               <input
                 type="range"
@@ -1594,9 +1594,9 @@ export function MontageView({
                 aria-label="Suwak postępu odtwarzania"
                 onChange={(e) => handleSeek(parseFloat(e.target.value))}
                 style={{
-                  background: `linear-gradient(to right, #00d6a5 ${progressPct}%, rgba(255,255,255,0.12) ${progressPct}%)`
+                  background: `linear-gradient(to right, #6685FF ${progressPct}%, rgba(255,255,255,0.12) ${progressPct}%)`
                 }}
-                className="w-full h-1.5 rounded-full appearance-none cursor-pointer accent-[#43edc4] disabled:opacity-40"
+                className="w-full h-1.5 rounded-full appearance-none cursor-pointer accent-[#91A8FF] disabled:opacity-40"
               />
             </div>
 
@@ -1606,7 +1606,7 @@ export function MontageView({
                   type="button"
                   onClick={handleStop}
                   aria-label="Zatrzymaj i wróć na początek"
-                  className="w-8 h-8 rounded-lg bg-[#23262d] hover:bg-[#2d323a] text-zinc-300 hover:text-white flex items-center justify-center cursor-pointer"
+                  className="w-8 h-8 rounded-lg bg-[#1C2230] hover:bg-[#283247] text-zinc-300 hover:text-white flex items-center justify-center cursor-pointer"
                 >
                   <Square className="w-3.5 h-3.5 fill-current" />
                 </button>
@@ -1616,7 +1616,7 @@ export function MontageView({
                   disabled={totalDuration === 0}
                   onClick={() => handleSeek(currentTime - 1)}
                   aria-label="Cofnij o 1 sekundę"
-                  className="h-8 px-2 rounded-lg bg-[#23262d] hover:bg-[#2d323a] text-[11px] font-mono text-zinc-300 hover:text-white cursor-pointer disabled:opacity-40"
+                  className="h-8 px-2 rounded-lg bg-[#1C2230] hover:bg-[#283247] text-[11px] font-mono text-zinc-300 hover:text-white cursor-pointer disabled:opacity-40"
                 >
                   -1s
                 </button>
@@ -1626,7 +1626,7 @@ export function MontageView({
                   onClick={handlePlayToggle}
                   disabled={totalDuration === 0}
                   aria-label={isPlaying ? 'Pauza' : 'Odtwórz'}
-                  className="h-8 px-3.5 rounded-lg bg-[#00d6a5] hover:bg-[#43edc4] text-[#07110e] text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-40 whitespace-nowrap"
+                  className="h-8 px-3.5 rounded-lg bg-[#6685FF] hover:bg-[#91A8FF] text-[#070B16] text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-40 whitespace-nowrap"
                 >
                   {isPlaying ? (
                     <>
@@ -1646,7 +1646,7 @@ export function MontageView({
                   disabled={totalDuration === 0}
                   onClick={() => handleSeek(currentTime + 1)}
                   aria-label="Przewiń o 1 sekundę"
-                  className="h-8 px-2 rounded-lg bg-[#23262d] hover:bg-[#2d323a] text-[11px] font-mono text-zinc-300 hover:text-white cursor-pointer disabled:opacity-40"
+                  className="h-8 px-2 rounded-lg bg-[#1C2230] hover:bg-[#283247] text-[11px] font-mono text-zinc-300 hover:text-white cursor-pointer disabled:opacity-40"
                 >
                   +1s
                 </button>
@@ -1655,7 +1655,7 @@ export function MontageView({
                   data-testid="player-timecode"
                   className="font-mono text-xs tabular-nums text-zinc-200 px-1.5"
                 >
-                  <span className="text-[#43edc4] font-semibold">{formatTimePrecise(currentTime)}</span>
+                  <span className="text-[#91A8FF] font-semibold">{formatTimePrecise(currentTime)}</span>
                   <span className="text-zinc-500 mx-1">/</span>
                   <span className="text-zinc-400">{formatTimePrecise(totalDuration)}</span>
                 </span>
@@ -1667,15 +1667,15 @@ export function MontageView({
                   onClick={() => setIsColorDrawerOpen((p) => !p)}
                   className={`h-8 px-2.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                     isColorDrawerOpen
-                      ? 'bg-[#00d6a5]/15 border-[#00d6a5] text-[#43edc4]'
-                      : 'bg-[#23262d] border-white/[0.08] text-zinc-200 hover:text-white'
+                      ? 'bg-[#6685FF]/15 border-[#6685FF] text-[#91A8FF]'
+                      : 'bg-[#1C2230] border-white/[0.08] text-zinc-200 hover:text-white'
                   }`}
                 >
                   <Palette className="w-3.5 h-3.5" />
                   <span>Kolory</span>
                 </button>
 
-                <div className="hidden sm:flex items-center gap-1.5 bg-[#23262d] border border-white/[0.08] rounded-lg px-2 h-8">
+                <div className="hidden sm:flex items-center gap-1.5 bg-[#1C2230] border border-white/[0.08] rounded-lg px-2 h-8">
                   <button
                     type="button"
                     onClick={() => setIsMuted((m) => !m)}
@@ -1685,7 +1685,7 @@ export function MontageView({
                     {isMuted ? (
                       <VolumeX className="w-3.5 h-3.5 text-rose-400" />
                     ) : (
-                      <Volume2 className="w-3.5 h-3.5 text-[#43edc4]" />
+                      <Volume2 className="w-3.5 h-3.5 text-[#91A8FF]" />
                     )}
                   </button>
                   <input
@@ -1699,7 +1699,7 @@ export function MontageView({
                       setVolume(parseFloat(e.target.value));
                       if (isMuted) setIsMuted(false);
                     }}
-                    className="w-16 accent-[#00d6a5] cursor-pointer"
+                    className="w-16 accent-[#6685FF] cursor-pointer"
                   />
                 </div>
 
@@ -1707,7 +1707,7 @@ export function MontageView({
                   type="button"
                   onClick={toggleFullscreen}
                   aria-label={isFullscreen ? 'Zamknij pełny ekran' : 'Pełny ekran'}
-                  className="w-8 h-8 rounded-lg bg-[#23262d] hover:bg-[#2d323a] border border-white/[0.08] text-zinc-300 hover:text-white flex items-center justify-center cursor-pointer"
+                  className="w-8 h-8 rounded-lg bg-[#1C2230] hover:bg-[#283247] border border-white/[0.08] text-zinc-300 hover:text-white flex items-center justify-center cursor-pointer"
                 >
                   {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
                 </button>
@@ -1724,7 +1724,7 @@ export function MontageView({
 
       {/* Collapsible Color Grading Drawer */}
       {isColorDrawerOpen && (
-        <div className="bg-[#191b20] border border-white/[0.08] rounded-xl p-3 space-y-3 shrink-0 animate-fade-in">
+        <div className="bg-[#141823] border border-white/[0.08] rounded-xl p-3 space-y-3 shrink-0 animate-fade-in">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-white">Korekcja barwna projektu</span>
             <div className="flex items-center gap-2">
@@ -1759,7 +1759,7 @@ export function MontageView({
               <div key={ctrl.key} className="space-y-1">
                 <div className="flex justify-between text-[11px]">
                   <span className="text-zinc-300">{ctrl.label}</span>
-                  <span className="font-mono tabular-nums text-[#43edc4]">
+                  <span className="font-mono tabular-nums text-[#91A8FF]">
                     {project.settings.colorGrade[ctrl.key]}
                     {ctrl.suffix}
                   </span>
@@ -1773,7 +1773,7 @@ export function MontageView({
                   onChange={(e) =>
                     onUpdateColorGrade({ [ctrl.key]: parseInt(e.target.value, 10) })
                   }
-                  className="w-full accent-[#00d6a5] cursor-pointer"
+                  className="w-full accent-[#6685FF] cursor-pointer"
                 />
               </div>
             ))}
@@ -1783,7 +1783,7 @@ export function MontageView({
 
       {/* MOBILE TABBED WORKSPACE DOCK (< md) */}
       <div className="lg:hidden flex flex-col gap-1.5 shrink-0 mobile-workspace-dock max-h-[44dvh]">
-        <div className="grid grid-cols-3 gap-1 bg-[#191b20] p-1 rounded-xl border border-white/[0.08] shrink-0">
+        <div className="grid grid-cols-3 gap-1 bg-[#141823] p-1 rounded-xl border border-white/[0.08] shrink-0">
           {(
             [
               { id: 'timeline', label: 'Oś czasu', icon: Layers },
@@ -1799,7 +1799,7 @@ export function MontageView({
                 type="button"
                 onClick={() => setMobileDockTab(t.id)}
                 className={`min-h-[38px] px-2 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
-                  active ? 'bg-[#00d6a5] text-[#07110e] font-bold' : 'text-zinc-400 hover:text-white'
+                  active ? 'bg-[#6685FF] text-[#070B16] font-bold' : 'text-zinc-400 hover:text-white'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -1829,7 +1829,7 @@ export function MontageView({
           onClick={() => setIsNewSeqOpen(false)}
         >
           <div
-            className="w-full max-w-sm bg-[#191b20] border border-white/12 rounded-2xl p-5 space-y-4 shadow-2xl"
+            className="w-full max-w-sm bg-[#141823] border border-white/12 rounded-2xl p-5 space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
@@ -1853,7 +1853,7 @@ export function MontageView({
                   type="text"
                   value={newSeqName}
                   onChange={(e) => setNewSeqName(e.target.value)}
-                  className="w-full h-9 px-3 rounded-lg bg-[#101114] border border-white/10 text-white focus:border-[#00d6a5] focus:outline-none"
+                  className="w-full h-9 px-3 rounded-lg bg-[#0B0D12] border border-white/10 text-white focus:border-[#6685FF] focus:outline-none"
                 />
               </div>
               <div>
@@ -1866,8 +1866,8 @@ export function MontageView({
                       onClick={() => setNewSeqAspect(ar)}
                       className={`py-2 rounded-lg font-mono font-semibold cursor-pointer ${
                         newSeqAspect === ar
-                          ? 'bg-[#00d6a5] text-[#07110e]'
-                          : 'bg-[#23262d] text-zinc-300'
+                          ? 'bg-[#6685FF] text-[#070B16]'
+                          : 'bg-[#1C2230] text-zinc-300'
                       }`}
                     >
                       {ar}
@@ -1880,7 +1880,7 @@ export function MontageView({
               <button
                 type="button"
                 onClick={() => setIsNewSeqOpen(false)}
-                className="px-3.5 py-2 rounded-lg bg-[#23262d] text-zinc-300 text-xs cursor-pointer"
+                className="px-3.5 py-2 rounded-lg bg-[#1C2230] text-zinc-300 text-xs cursor-pointer"
               >
                 Anuluj
               </button>
@@ -1891,7 +1891,7 @@ export function MontageView({
                   setIsNewSeqOpen(false);
                   toast.showSuccess(`Utworzono sekwencję „${newSeqName}” (${newSeqAspect}).`);
                 }}
-                className="px-4 py-2 rounded-lg bg-[#00d6a5] hover:bg-[#43edc4] text-[#07110e] text-xs font-bold cursor-pointer"
+                className="px-4 py-2 rounded-lg bg-[#6685FF] hover:bg-[#91A8FF] text-[#070B16] text-xs font-bold cursor-pointer"
               >
                 Utwórz
               </button>
