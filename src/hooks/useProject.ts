@@ -340,7 +340,11 @@ export function useProject() {
         next.mediaLibrary.forEach((clip) => {
           if (clip.objectUrl) keptUrls.add(clip.objectUrl);
         });
-        next.audioTracks.forEach((track) => {
+        const allNextAudioTracks = [
+          ...next.audioTracks,
+          ...next.sequences.flatMap((sequence) => sequence.audioTracks)
+        ];
+        allNextAudioTracks.forEach((track) => {
           if (track.objectUrl) keptUrls.add(track.objectUrl);
         });
 
@@ -556,14 +560,29 @@ export function useProject() {
 
   const removeAudioTrack = useCallback(
     (id: string) => {
-      const handle = liveAudioRef.current.get(id);
-      if (handle?.objectUrl) urlRegistry.release(handle.objectUrl);
-      liveAudioRef.current.delete(id);
-      studioStorage.deleteMediaBlob(id).catch(() => {});
-      commitState((prev) => ({
-        ...prev,
-        audioTracks: prev.audioTracks.filter((t) => t.id !== id)
-      }));
+      commitState((prev) => {
+        const removedTrack = prev.audioTracks.find((track) => track.id === id);
+        if (!removedTrack) return prev;
+
+        // A duplicated sequence may still use the same underlying audio asset.
+        const usedByAnotherSequence = prev.sequences.some(
+          (sequence) =>
+            sequence.id !== prev.activeSequenceId &&
+            sequence.audioTracks.some((track) => track.id === id)
+        );
+        if (!usedByAnotherSequence) {
+          const handle = liveAudioRef.current.get(id);
+          const url = handle?.objectUrl || removedTrack.objectUrl;
+          if (url) urlRegistry.release(url);
+          liveAudioRef.current.delete(id);
+          void studioStorage.deleteMediaBlob(id);
+        }
+
+        return {
+          ...prev,
+          audioTracks: prev.audioTracks.filter((track) => track.id !== id)
+        };
+      });
     },
     [commitState]
   );
