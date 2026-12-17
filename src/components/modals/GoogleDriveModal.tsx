@@ -3,6 +3,7 @@ import { AlertCircle, Cloud, Download, FolderOpen, LoaderCircle, LogIn, LogOut, 
 import type { ProjectState } from '../../types/project';
 import {
   fetchGoogleIdentity,
+  GOOGLE_OAUTH_GOOGLE_OAUTH_CLIENT_ID,
   isGoogleDriveConfigured,
   listKapiDriveProjects,
   loadGoogleIdentityScript,
@@ -22,7 +23,6 @@ interface GoogleDriveModalProps {
 
 type BusyAction = 'connect' | 'save' | 'refresh' | 'load' | null;
 
-const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim() || '';
 
 function formatDate(value?: string): string {
   if (!value) return 'Data nieznana';
@@ -94,12 +94,12 @@ export function GoogleDriveModal({
   };
 
   const handleConnect = async () => {
-    if (!CLIENT_ID || !scriptReady) return;
+    if (!GOOGLE_OAUTH_CLIENT_ID || !scriptReady) return;
     setBusy('connect');
     setError('');
     setNotice('');
     try {
-      const session = await requestGoogleDriveAccessToken(CLIENT_ID);
+      const session = await requestGoogleDriveAccessToken(GOOGLE_OAUTH_CLIENT_ID);
       setAccessToken(session.accessToken);
       setTokenExpiresAt(session.expiresAt);
       let account: GoogleIdentity | null = null;
@@ -244,7 +244,7 @@ export function GoogleDriveModal({
                 <li>W Google Cloud utwórz projekt i włącz Google Drive API.</li>
                 <li>Skonfiguruj ekran zgody OAuth i utwórz klienta typu „Aplikacja internetowa”.</li>
                 <li>Dodaj do autoryzowanych źródeł JavaScript: <code className="rounded bg-black/30 px-1">https://piotrgozdziecki.github.io</code>.</li>
-                <li>W repozytorium GitHub dodaj zmienną Actions <code className="rounded bg-black/30 px-1">VITE_GOOGLE_CLIENT_ID</code> z otrzymanym Client ID i uruchom ponowne wdrożenie.</li>
+                <li>W repozytorium GitHub dodaj zmienną Actions <code className="rounded bg-black/30 px-1">VITE_GOOGLE_GOOGLE_OAUTH_CLIENT_ID</code> z otrzymanym Client ID i uruchom ponowne wdrożenie.</li>
               </ol>
               <a
                 href="https://console.cloud.google.com/apis/credentials"
