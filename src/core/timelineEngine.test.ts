@@ -9,9 +9,11 @@ import {
   DEFAULT_PROJECT_SETTINGS,
   editAudioTrackInTimeline,
   exportSubtitlesToSrt,
+  findAudioSourceClip,
   getResolutionDimensions,
   parseSrtToTextLayers,
   rehydrateMediaRefs,
+  removeMediaClipsFromProject,
   reorderTimelineItems,
   resequenceTimelineItems,
   sanitizeProjectForStorage,
@@ -25,7 +27,7 @@ import {
 import { getRenderFrameIntervalMs } from './videoExporter';
 import { listKapiDriveProjects } from './googleDrive';
 import { buildSubtitleLayersFromTranscription, encodeMonoPcmToWavBlob } from './audioExtractor';
-import type { MediaClip, ProjectState, TimelineItem } from '../types/project';
+import type { AudioTrackItem, MediaClip, ProjectState, TimelineItem } from '../types/project';
 
 function makeItem(id: string, clipId: string, start: number, duration: number, speed = 1): TimelineItem {
   return {
@@ -408,4 +410,93 @@ test('Google Drive project listing follows every page of results', async () => {
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+
+test('audio tracks retain their source link and are removed with deleted library audio', () => {
+  const audioClipOne: MediaClip = {
+    ...makeClip('audio1', 12),
+    type: 'audio',
+    name: 'music-one.wav',
+    hasAudio: true
+  };
+  const audioClipTwo: MediaClip = {
+    ...makeClip('audio2', 9),
+    type: 'audio',
+    name: 'music-two.wav',
+    hasAudio: true
+  };
+  const videoClip = makeClip('video1', 8);
+  const linkedTrack: AudioTrackItem = {
+    id: 'track-linked',
+    name: audioClipOne.name,
+    trackType: 'music',
+    objectUrl: '',
+    mediaClipId: audioClipOne.id,
+    duration: 12,
+    timelineStart: 0,
+    volume: 0.8,
+    fadeIn: 0,
+    fadeOut: 0,
+    muted: false
+  };
+  const legacyTrack: AudioTrackItem = {
+    id: 'au_audio2',
+    name: audioClipTwo.name,
+    trackType: 'music',
+    objectUrl: '',
+    duration: 9,
+    timelineStart: 0,
+    volume: 0.8,
+    fadeIn: 0,
+    fadeOut: 0,
+    muted: false
+  };
+  const independentVoiceover: AudioTrackItem = {
+    id: 'voiceover-independent',
+    name: 'Narration.webm',
+    trackType: 'voiceover',
+    objectUrl: '',
+    duration: 5,
+    timelineStart: 2,
+    volume: 1,
+    fadeIn: 0,
+    fadeOut: 0,
+    muted: false
+  };
+
+  assert.equal(findAudioSourceClip(linkedTrack, [audioClipOne, audioClipTwo]), audioClipOne);
+  assert.equal(findAudioSourceClip(legacyTrack, [audioClipOne, audioClipTwo]), audioClipTwo);
+
+  const project: ProjectState = {
+    projectSchemaVersion: 2,
+    id: 'audio-cleanup-project',
+    name: 'Audio cleanup',
+    createdAt: '2026-12-17T00:00:00.000Z',
+    updatedAt: '2026-12-17T00:00:00.000Z',
+    settings: { ...DEFAULT_PROJECT_SETTINGS },
+    mediaLibrary: [audioClipOne, audioClipTwo, videoClip],
+    timelineItems: [makeItem('video-item', 'video1', 0, 8)],
+    audioTracks: [linkedTrack, legacyTrack, independentVoiceover],
+    textLayers: [],
+    activeSequenceId: 'sequence-1',
+    sequences: [{
+      id: 'sequence-1',
+      name: 'Master',
+      aspectRatio: '16:9',
+      targetResolution: '1080p',
+      targetFps: 30,
+      timelineItems: [makeItem('video-item', 'video1', 0, 8)],
+      audioTracks: [linkedTrack, legacyTrack, independentVoiceover],
+      textLayers: [],
+      createdAt: '2026-12-17T00:00:00.000Z',
+      updatedAt: '2026-12-17T00:00:00.000Z'
+    }]
+  };
+
+  const cleaned = removeMediaClipsFromProject(project, ['audio1', 'audio2']);
+  assert.deepEqual(cleaned.mediaLibrary.map((clip) => clip.id), ['video1']);
+  assert.deepEqual(cleaned.audioTracks.map((track) => track.id), ['voiceover-independent']);
+  assert.deepEqual(cleaned.sequences[0].audioTracks.map((track) => track.id), ['voiceover-independent']);
+  assert.equal(cleaned.timelineItems.length, 1);
 });
