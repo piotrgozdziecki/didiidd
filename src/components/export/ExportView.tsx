@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import type { User } from 'firebase/auth';
+import type { GoogleDriveUser } from '../../core/googleDriveAuth';
 import {
   Download,
   ChevronDown,
@@ -148,7 +148,7 @@ export function ExportView({
   );
 
   // Google Drive export state (access token stored strictly in memory via googleDriveAuth)
-  const [driveUser, setDriveUser] = useState<User | null>(null);
+  const [driveUser, setDriveUser] = useState<GoogleDriveUser | null>(null);
   const [driveToken, setDriveToken] = useState<string | null>(null);
   const [isSigningInDrive, setIsSigningInDrive] = useState(false);
   const [isUploadingDrive, setIsUploadingDrive] = useState(false);

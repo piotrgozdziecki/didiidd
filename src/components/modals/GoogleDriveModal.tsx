@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import type { User } from 'firebase/auth';
+import type { GoogleDriveUser } from '../../core/googleDriveAuth';
 import {
   AlertCircle,
   Cloud,
@@ -132,7 +132,7 @@ export function GoogleDriveModal({
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [needsAuth, setNeedsAuth] = useState(true);
   const [token, setToken] = useState<string | null>(null);
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<GoogleDriveUser | null>(null);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
 
