@@ -92,6 +92,8 @@ export interface AudioTrackItem {
   objectUrl: string;
   duration: number;
   sourceDuration?: number;
+  /** Optional link to an audio asset in the media library for reliable restore and cleanup. */
+  mediaClipId?: string;
   timelineStart: number;
   volume: number;
   fadeIn: number;
