@@ -55,7 +55,7 @@ export function ClipInspector({
 
   if (!selectedItem || !selectedClip) {
     return (
-      <div className="h-full bg-[#141823] border border-white/[0.08] rounded-xl p-5 flex flex-col items-center justify-center text-center gap-2">
+      <div className="h-full bg-[#15171B] border border-white/[0.08] rounded-xl p-5 flex flex-col items-center justify-center text-center gap-2">
         <Sliders className="w-5 h-5 text-zinc-500" />
         <p className="text-xs font-medium text-zinc-300">Brak zaznaczonego ujęcia</p>
         <p className="text-[11px] text-zinc-500">
@@ -73,7 +73,7 @@ export function ClipInspector({
     (selectedItem.sourceStart > 0.05 || Math.abs(selectedItem.duration - fullVideoDuration) > 0.15);
 
   return (
-    <div className="h-full bg-[#141823] border border-white/[0.08] rounded-xl flex flex-col overflow-hidden">
+    <div className="h-full bg-[#15171B] border border-white/[0.08] rounded-xl flex flex-col overflow-hidden">
       <div className="h-10 px-2 border-b border-white/[0.08] flex items-center justify-between gap-1 shrink-0">
         <div className="flex items-center gap-1">
           <button
@@ -81,7 +81,7 @@ export function ClipInspector({
             onClick={() => setSection('basic')}
             className={`px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap min-h-[36px] ${
               section === 'basic'
-                ? 'bg-[#1C2230] text-[#91A8FF] font-semibold'
+                ? 'bg-[#202328] text-[#F2F3F5] font-semibold'
                 : 'text-zinc-400 hover:text-white'
             }`}
           >
@@ -93,7 +93,7 @@ export function ClipInspector({
             onClick={() => setSection('fx')}
             className={`px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
               section === 'fx'
-                ? 'bg-[#1C2230] text-[#91A8FF] font-semibold'
+                ? 'bg-[#202328] text-[#F2F3F5] font-semibold'
                 : 'text-zinc-400 hover:text-white'
             }`}
           >
@@ -141,7 +141,7 @@ export function ClipInspector({
                 <label htmlFor="inspector-duration" className="text-zinc-300 font-medium">
                   Czas trwania
                 </label>
-                <span className="font-mono tabular-nums text-[#91A8FF] font-semibold">
+                <span className="font-mono tabular-nums text-[#F2F3F5] font-semibold">
                   {formatTimeSimple(selectedItem.duration)} ({selectedItem.duration.toFixed(1)}s)
                 </span>
               </div>
@@ -159,13 +159,13 @@ export function ClipInspector({
                     sourceEnd: Number((selectedItem.sourceStart + nextDur * speed).toFixed(2))
                   });
                 }}
-                className="w-full accent-[#6685FF] cursor-pointer"
+                className="w-full accent-[#D5D8DE] cursor-pointer"
               />
               {isImage && (
                 <button
                   type="button"
                   onClick={() => onApplyDurationToAllImages(selectedItem.duration)}
-                  className="text-[11px] text-[#91A8FF] hover:underline cursor-pointer"
+                  className="text-[11px] text-[#F2F3F5] hover:underline cursor-pointer"
                 >
                   Zastosuj {selectedItem.duration.toFixed(1)}s do wszystkich zdjęć
                 </button>
@@ -181,7 +181,7 @@ export function ClipInspector({
                       duration: fullVideoDuration
                     })
                   }
-                  className="w-full py-1.5 px-2.5 rounded-lg bg-[#6685FF]/15 hover:bg-[#6685FF]/25 border border-[#6685FF]/40 text-[#91A8FF] text-[11px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="w-full py-1.5 px-2.5 rounded-lg bg-[#D5D8DE]/15 hover:bg-[#D5D8DE]/25 border border-[#D5D8DE]/40 text-[#F2F3F5] text-[11px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <RotateCcw className="w-3 h-3" />
                   <span>Przywróć pełny czas filmu ({formatTimeSimple(fullVideoDuration)})</span>
@@ -217,7 +217,7 @@ export function ClipInspector({
                         )
                       });
                     }}
-                    className="w-full accent-[#6685FF] cursor-pointer"
+                    className="w-full accent-[#D5D8DE] cursor-pointer"
                   />
                 </div>
               )}
@@ -244,8 +244,8 @@ export function ClipInspector({
                       }}
                       className={`py-1.5 rounded-lg font-mono text-[11px] cursor-pointer ${
                         selectedItem.speed === sp
-                          ? 'bg-[#6685FF] text-[#070B16] font-bold'
-                          : 'bg-[#1C2230] text-zinc-300 hover:text-white'
+                          ? 'bg-[#D5D8DE] text-[#08090B] font-bold'
+                          : 'bg-[#202328] text-zinc-300 hover:text-white'
                       }`}
                     >
                       {sp}×
@@ -272,8 +272,8 @@ export function ClipInspector({
                     onClick={() => onUpdateItem(selectedItem.id, { fitMode: mode.id })}
                     className={`py-1.5 px-1 rounded-lg text-[11px] font-medium cursor-pointer whitespace-nowrap ${
                       selectedItem.fitMode === mode.id
-                        ? 'bg-[#6685FF] text-[#070B16] font-semibold'
-                        : 'bg-[#1C2230] text-zinc-300 hover:text-white'
+                        ? 'bg-[#D5D8DE] text-[#08090B] font-semibold'
+                        : 'bg-[#202328] text-zinc-300 hover:text-white'
                     }`}
                   >
                     {mode.label}
@@ -300,7 +300,7 @@ export function ClipInspector({
                 step={0.05}
                 value={selectedItem.scale || 1}
                 onChange={(e) => onUpdateItem(selectedItem.id, { scale: parseFloat(e.target.value) })}
-                className="w-full accent-[#6685FF] cursor-pointer"
+                className="w-full accent-[#D5D8DE] cursor-pointer"
               />
             </div>
 
@@ -321,7 +321,7 @@ export function ClipInspector({
                       </>
                     ) : (
                       <>
-                        <Volume2 className="w-3.5 h-3.5 text-[#91A8FF]" />
+                        <Volume2 className="w-3.5 h-3.5 text-[#F2F3F5]" />
                         <span className="font-mono tabular-nums">
                           {Math.round(selectedItem.volume * 100)}%
                         </span>
@@ -342,7 +342,7 @@ export function ClipInspector({
                       muted: false
                     })
                   }
-                  className="w-full accent-[#6685FF] cursor-pointer"
+                  className="w-full accent-[#D5D8DE] cursor-pointer"
                 />
               </div>
             )}
@@ -355,17 +355,17 @@ export function ClipInspector({
                   const nextRot = (((selectedItem.rotation || 0) + 90) % 360) as 0 | 90 | 180 | 270;
                   onUpdateItem(selectedItem.id, { rotation: nextRot });
                 }}
-                className="py-2 rounded-lg bg-[#1C2230] hover:bg-[#283247] text-zinc-200 flex items-center justify-center gap-1 cursor-pointer"
+                className="py-2 rounded-lg bg-[#202328] hover:bg-[#2A2D32] text-zinc-200 flex items-center justify-center gap-1 cursor-pointer"
               >
-                <RotateCw className="w-3.5 h-3.5 text-[#91A8FF]" />
+                <RotateCw className="w-3.5 h-3.5 text-[#F2F3F5]" />
                 <span>{selectedItem.rotation}°</span>
               </button>
               <button
                 type="button"
                 onClick={() => onDuplicateItem(selectedItem.id)}
-                className="py-2 rounded-lg bg-[#1C2230] hover:bg-[#283247] text-zinc-200 flex items-center justify-center gap-1 cursor-pointer"
+                className="py-2 rounded-lg bg-[#202328] hover:bg-[#2A2D32] text-zinc-200 flex items-center justify-center gap-1 cursor-pointer"
               >
-                <Copy className="w-3.5 h-3.5 text-[#91A8FF]" />
+                <Copy className="w-3.5 h-3.5 text-[#F2F3F5]" />
                 <span>Klonuj</span>
               </button>
               <button
@@ -390,7 +390,7 @@ export function ClipInspector({
                 onChange={(e) =>
                   onUpdateItem(selectedItem.id, { transitionIn: e.target.value as TransitionType })
                 }
-                className="w-full h-9 px-2.5 rounded-lg bg-[#0B0D12] border border-white/10 text-zinc-100 focus:border-[#6685FF] focus:outline-none"
+                className="w-full h-9 px-2.5 rounded-lg bg-[#090A0C] border border-white/10 text-zinc-100 focus:border-[#D5D8DE] focus:outline-none"
               >
                 {TRANSITION_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -410,7 +410,7 @@ export function ClipInspector({
                 onChange={(e) =>
                   onUpdateItem(selectedItem.id, { transitionOut: e.target.value as TransitionType })
                 }
-                className="w-full h-9 px-2.5 rounded-lg bg-[#0B0D12] border border-white/10 text-zinc-100 focus:border-[#6685FF] focus:outline-none"
+                className="w-full h-9 px-2.5 rounded-lg bg-[#090A0C] border border-white/10 text-zinc-100 focus:border-[#D5D8DE] focus:outline-none"
               >
                 {TRANSITION_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -438,7 +438,7 @@ export function ClipInspector({
                       }
                     })
                   }
-                  className="accent-[#6685FF] w-4 h-4 cursor-pointer"
+                  className="accent-[#D5D8DE] w-4 h-4 cursor-pointer"
                 />
               </label>
               {selectedItem.titleCard?.enabled && (
@@ -453,7 +453,7 @@ export function ClipInspector({
                         titleCard: { ...selectedItem.titleCard!, text: e.target.value }
                       })
                     }
-                    className="w-full h-8 px-2.5 rounded-lg bg-[#0B0D12] border border-white/10 text-white focus:border-[#6685FF] focus:outline-none"
+                    className="w-full h-8 px-2.5 rounded-lg bg-[#090A0C] border border-white/10 text-white focus:border-[#D5D8DE] focus:outline-none"
                   />
                   <input
                     type="text"
@@ -465,7 +465,7 @@ export function ClipInspector({
                         titleCard: { ...selectedItem.titleCard!, subtitle: e.target.value }
                       })
                     }
-                    className="w-full h-8 px-2.5 rounded-lg bg-[#0B0D12] border border-white/10 text-zinc-200 focus:border-[#6685FF] focus:outline-none"
+                    className="w-full h-8 px-2.5 rounded-lg bg-[#090A0C] border border-white/10 text-zinc-200 focus:border-[#D5D8DE] focus:outline-none"
                   />
                 </div>
               )}
@@ -489,7 +489,7 @@ export function ClipInspector({
                       }
                     })
                   }
-                  className="accent-[#6685FF] w-4 h-4 cursor-pointer"
+                  className="accent-[#D5D8DE] w-4 h-4 cursor-pointer"
                 />
               </label>
               {selectedItem.outroCard?.enabled && (
@@ -504,7 +504,7 @@ export function ClipInspector({
                         outroCard: { ...selectedItem.outroCard!, text: e.target.value }
                       })
                     }
-                    className="w-full h-8 px-2.5 rounded-lg bg-[#0B0D12] border border-white/10 text-white focus:border-[#6685FF] focus:outline-none"
+                    className="w-full h-8 px-2.5 rounded-lg bg-[#090A0C] border border-white/10 text-white focus:border-[#D5D8DE] focus:outline-none"
                   />
                   <input
                     type="text"
@@ -516,7 +516,7 @@ export function ClipInspector({
                         outroCard: { ...selectedItem.outroCard!, subtitle: e.target.value }
                       })
                     }
-                    className="w-full h-8 px-2.5 rounded-lg bg-[#0B0D12] border border-white/10 text-zinc-200 focus:border-[#6685FF] focus:outline-none"
+                    className="w-full h-8 px-2.5 rounded-lg bg-[#090A0C] border border-white/10 text-zinc-200 focus:border-[#D5D8DE] focus:outline-none"
                   />
                 </div>
               )}
