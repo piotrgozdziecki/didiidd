@@ -436,7 +436,7 @@ export async function saveProjectToGoogleDrive(
 
   const allAudioTracks = Array.from(
     new Map(
-      [...project.audioTracks, ...project.sequences.flatMap((sequence) => sequence.audioTracks)]
+      [...project.sequences.flatMap((sequence) => sequence.audioTracks), ...project.audioTracks]
         .map((track) => [track.id, track])
     ).values()
   );
