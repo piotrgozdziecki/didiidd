@@ -8,6 +8,7 @@ import {
   DEFAULT_COLOR_ADJUSTMENTS,
   DEFAULT_PROJECT_SETTINGS,
   editAudioTrackInTimeline,
+  findTimelineItemAtTime,
   exportSubtitlesToSrt,
   findAudioSourceClip,
   getAudioTrackFadeGain,
@@ -37,7 +38,11 @@ import {
   mapWithConcurrency,
   saveProjectToGoogleDrive
 } from './googleDrive';
-import { buildSubtitleLayersFromTranscription, encodeMonoPcmToWavBlob } from './audioExtractor';
+import {
+  blobToBase64,
+  buildSubtitleLayersFromTranscription,
+  encodeMonoPcmToWavBlob
+} from './audioExtractor';
 import type { AudioTrackItem, MediaClip, ProjectState, TimelineItem } from '../types/project';
 
 function makeItem(id: string, clipId: string, start: number, duration: number, speed = 1): TimelineItem {
@@ -107,6 +112,16 @@ test('resequenceTimelineItems eliminates gaps and overlaps deterministically', (
   assert.equal(result[0].timelineStart, 0);
   assert.equal(result[1].timelineStart, 4);
   assert.equal(result[2].timelineStart, 7.5);
+});
+
+test('findTimelineItemAtTime uses sorted starts and respects exclusive end boundaries', () => {
+  const items = [makeItem('a', 'clip-a', 0, 2), makeItem('b', 'clip-b', 2, 3)];
+
+  assert.equal(findTimelineItemAtTime(items, 0)?.id, 'a');
+  assert.equal(findTimelineItemAtTime(items, 1.99)?.id, 'a');
+  assert.equal(findTimelineItemAtTime(items, 2)?.id, 'b');
+  assert.equal(findTimelineItemAtTime(items, 5), undefined);
+  assert.equal(findTimelineItemAtTime(items, -1), undefined);
 });
 
 test('splitTimelineItemAtTime splits respecting playback speed and guards edge margins', () => {
@@ -436,6 +451,11 @@ test('encodeMonoPcmToWavBlob generates valid RIFF WAV header and expected byte l
   const bytes = new Uint8Array(await blob.arrayBuffer());
   assert.equal(String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]), 'RIFF');
   assert.equal(String.fromCharCode(bytes[8], bytes[9], bytes[10], bytes[11]), 'WAVE');
+});
+
+test('blobToBase64 encodes binary blobs in valid base64', async () => {
+  const blob = new Blob([Uint8Array.of(0, 1, 2, 253, 254, 255).buffer]);
+  assert.equal(await blobToBase64(blob), 'AAEC/f7/');
 });
 
 test('buildSubtitleLayersFromTranscription sorts, prevents overlaps, and preserves Polish diacritics', () => {

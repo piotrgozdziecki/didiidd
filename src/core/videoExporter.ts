@@ -1,7 +1,8 @@
-import type { ExportQuality, ExportResolution, ProjectState } from '../types/project';
+import type { ExportQuality, ExportResolution, ProjectState, TextLayer } from '../types/project';
 import {
   computeColorFilterCss,
   computeTransitionVisual,
+  findTimelineItemAtTime,
   getAudioTrackFadeGain,
   getResolutionDimensions,
   getTotalTimelineDuration,
@@ -249,6 +250,33 @@ export async function renderProjectToVideo(
   const imageCache = new Map<string, HTMLImageElement>();
   const videoCache = new Map<string, HTMLVideoElement>();
   const failedSources = new Set<string>();
+  const subtitleTimeline = options.includeSubtitles
+    ? [...project.textLayers].sort((a, b) => a.timelineStart - b.timelineStart)
+    : [];
+  const activeSubtitles = new Set<TextLayer>();
+  let nextSubtitleIndex = 0;
+  let lastSubtitleTime = -Infinity;
+
+  const getActiveSubtitlesAt = (timeSec: number): TextLayer[] => {
+    if (timeSec < lastSubtitleTime) {
+      activeSubtitles.clear();
+      nextSubtitleIndex = 0;
+    }
+
+    while (
+      nextSubtitleIndex < subtitleTimeline.length &&
+      subtitleTimeline[nextSubtitleIndex].timelineStart <= timeSec
+    ) {
+      activeSubtitles.add(subtitleTimeline[nextSubtitleIndex]);
+      nextSubtitleIndex++;
+    }
+
+    for (const subtitle of activeSubtitles) {
+      if (timeSec >= subtitle.timelineStart + subtitle.duration) activeSubtitles.delete(subtitle);
+    }
+    lastSubtitleTime = timeSec;
+    return Array.from(activeSubtitles);
+  };
 
   for (const item of sortedItems) {
     if (options.signal?.aborted) throw new Error('Eksport został anulowany.');
@@ -644,8 +672,7 @@ export async function renderProjectToVideo(
     ctx.fillRect(0, 0, width, height);
 
     const activeItem =
-      sortedItems.find((i) => t >= i.timelineStart && t < i.timelineStart + i.duration) ||
-      sortedItems[sortedItems.length - 1];
+      findTimelineItemAtTime(sortedItems, t) || sortedItems[sortedItems.length - 1];
     const clip = activeItem ? clipMap.get(activeItem.clipId) : undefined;
 
     if (activeItem && clip) {
@@ -786,9 +813,7 @@ export async function renderProjectToVideo(
     }
 
     if (options.includeSubtitles) {
-      const activeSubs = project.textLayers.filter(
-        (tl) => t >= tl.timelineStart && t < tl.timelineStart + tl.duration
-      );
+      const activeSubs = getActiveSubtitlesAt(t);
       const maxChars = width < height ? 26 : 42;
       for (const sub of activeSubs) {
         const fontPx = Math.round(Math.min(width, height) * 0.036);
