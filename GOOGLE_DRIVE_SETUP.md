@@ -5,6 +5,25 @@ Integracja Kapi-Studio używa Google Identity Services w trybie tokenowym (popup
 tylko w pamięci bieżącej sesji i odnawiany po ponownym kliknięciu połączenia. Aplikacja tworzy własne
 foldery i pliki projektów; nie żąda ogólnego dostępu do całego Dysku.
 
+> **Uwaga:** logowanie używane obecnie przez okno Dysku i eksport przechodzi przez Firebase Authentication
+> (`src/core/googleDriveAuth.ts`). Poniższe kroki dotyczą bezpośredniego OAuth przez Google Identity Services;
+> `VITE_GOOGLE_CLIENT_ID` nie naprawia sekretu klienta skonfigurowanego w Firebase.
+
+## Błąd Firebase `auth/invalid-credential` / `invalid_client`
+
+Komunikat `The provided client secret is invalid` oznacza nieprawidłowy sekret OAuth zapisany w konfiguracji
+dostawcy Google w Firebase. To ustawienie serwerowe — nie należy dodawać Client Secret do kodu, pliku `.env`,
+zmiennej `VITE_...` ani repozytorium.
+
+1. W Firebase Console otwórz **Authentication → Sign-in method → Google**.
+2. Sprawdź, czy Web Client ID i Client Secret pochodzą z tego samego klienta OAuth typu **Web application**
+   w projekcie Google Cloud powiązanym z Firebase.
+3. Jeśli sekret został zmieniony lub unieważniony, wygeneruj nowy sekret dla tego klienta i zaktualizuj
+   konfigurację dostawcy Google w Firebase.
+4. W Google Cloud Console dodaj do klienta OAuth autoryzowany URI przekierowania:
+   `https://kapi-kluska.firebaseapp.com/__/auth/handler`.
+5. Zapisz konfigurację i ponów logowanie.
+
 ## 1. Włącz Google Drive API
 
 1. Otwórz [Google Cloud Console](https://console.cloud.google.com/).
