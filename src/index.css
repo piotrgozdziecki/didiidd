@@ -19,6 +19,7 @@
     --text-muted: #6b7280;
     --accent: #14b8a6;
     --accent-bright: #2dd4bf;
+    color-scheme: dark;
   }
 
   html {
@@ -38,6 +39,18 @@
     color: var(--text-primary);
     overflow-x: hidden;
     overscroll-behavior-y: none;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+
+  button,
+  [role='button'] {
+    touch-action: manipulation;
   }
 
   #root {
@@ -65,6 +78,22 @@
 ::selection {
   background-color: #14b8a6;
   color: #090a0d;
+}
+
+@media (max-width: 767px) {
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --border-hairline: rgba(255, 255, 255, 0.22);
+    --border-strong: rgba(255, 255, 255, 0.42);
+    --text-secondary: #cbd5e1;
+  }
 }
 
 .font-display {

@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
+import { normalizeSegments } from './src/core/transcription';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -20,12 +21,6 @@ const ai = new GoogleGenAI({
     }
   }
 });
-
-interface TranscribeSegment {
-  startSec: number;
-  endSec: number;
-  text: string;
-}
 
 async function runWithRetry<T>(fn: () => Promise<T>, maxAttempts = 3): Promise<T> {
   let lastError: unknown;
@@ -46,7 +41,8 @@ async function runWithRetry<T>(fn: () => Promise<T>, maxAttempts = 3): Promise<T
 async function createServer() {
   const app = express();
   app.set('trust proxy', true);
-  app.use(express.json({ limit: '28mb' }));
+  app.disable('x-powered-by');
+  app.use(express.json({ limit: '32mb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
@@ -84,7 +80,7 @@ async function createServer() {
 
       const interaction = await runWithRetry(() =>
         ai.interactions.create({
-          model: 'gemini-4-hydrogen',
+          model: 'gemini-2.5-flash',
           system_instruction:
             'Jesteś precyzyjnym transkrybentem języka polskiego tworzącym napisy filmowe. ' +
             'Rozpoznaj wyłącznie faktycznie wypowiadane słowa w nagraniu w języku polskim, z poprawną polską ortografią, odmianą i znakami diakrytycznymi (ą, ć, ę, ł, ń, ó, ś, ź, ż). ' +
@@ -141,20 +137,7 @@ async function createServer() {
         parsed = jsonMatch ? JSON.parse(jsonMatch[0]) : [];
       }
 
-      const rawArray = Array.isArray(parsed) ? parsed : [];
-      const segments: TranscribeSegment[] = rawArray
-        .map((item: any) => {
-          const text = typeof item?.text === 'string' ? item.text.trim() : '';
-          const start = Math.max(0, Math.min(maxDur, Number(item?.startSec) || 0));
-          const end = Math.max(start + 0.4, Math.min(maxDur, Number(item?.endSec) || start + 2));
-          return {
-            startSec: Math.round(start * 100) / 100,
-            endSec: Math.round(end * 100) / 100,
-            text
-          };
-        })
-        .filter((seg) => seg.text.length > 0 && seg.endSec > seg.startSec)
-        .sort((a, b) => a.startSec - b.startSec);
+      const segments = normalizeSegments(parsed, maxDur);
 
       res.json({ segments });
     } catch (err: any) {

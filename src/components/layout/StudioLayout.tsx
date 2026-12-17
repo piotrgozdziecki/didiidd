@@ -78,6 +78,7 @@ export function StudioLayout({
         e.preventDefault();
         setIsSidebarCollapsed((prev) => !prev);
       }
+      if (e.key === 'Escape') setIsMobileDrawerOpen(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
