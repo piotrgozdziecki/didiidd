@@ -533,6 +533,32 @@ export async function saveProjectToGoogleDrive(
     body: JSON.stringify({ name: `Kapi-Studio — ${project.name}` })
   });
 
+  // Remove only assets previously created by Kapi-Studio and no longer
+  // referenced by the newly saved manifest. Run this after the manifest write:
+  // if any upload fails, the previous complete cloud backup remains intact.
+  const retainedAssetIds = new Set(assets.map((asset) => asset.fileId));
+  const orphanedAssets = existingFiles.filter(
+    (file) =>
+      file.appProperties?.kapiStudio === 'asset' &&
+      Boolean(file.appProperties?.kapiAssetKey) &&
+      !retainedAssetIds.has(file.id)
+  );
+  await mapWithConcurrency(orphanedAssets, 3, async (file) => {
+    try {
+      await driveJson<DriveFile>(
+        `/files/${encodeURIComponent(file.id)}?fields=id`,
+        accessToken,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ trashed: true })
+        }
+      );
+    } catch {
+      // The new backup is already complete. Cleanup is best-effort so a
+      // transient Drive error cannot turn a successful save into a false failure.
+    }
+  });
+
   return {
     id: folder.id,
     name: `Kapi-Studio — ${project.name}`,

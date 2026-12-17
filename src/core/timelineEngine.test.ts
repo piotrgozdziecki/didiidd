@@ -577,6 +577,122 @@ test('Google Drive media browser requests and exposes the next page', async () =
   }
 });
 
+test('Google Drive save trashes only obsolete Kapi-Studio assets after manifest upload', async () => {
+  const originalFetch = globalThis.fetch;
+  const trashedIds: string[] = [];
+  const uploadOrder: string[] = [];
+
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const requestUrl = typeof input === 'string'
+      ? input
+      : input instanceof URL
+        ? input.toString()
+        : input.url;
+    const url = new URL(requestUrl);
+    const method = (init?.method || 'GET').toUpperCase();
+
+    if (url.pathname.endsWith('/drive/v3/files') && method === 'GET' && url.searchParams.has('q')) {
+      const query = url.searchParams.get('q') || '';
+      if (query.includes('kapiProjectId')) {
+        return new Response(JSON.stringify({
+          files: [{ id: 'project-folder', name: 'Kapi-Studio — Cleanup test' }]
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      if (query.includes("'project-folder' in parents")) {
+        return new Response(JSON.stringify({
+          files: [
+            {
+              id: 'active-file',
+              name: 'live.mp4',
+              mimeType: 'video/mp4',
+              appProperties: { kapiStudio: 'asset', kapiAssetKey: 'clip:live' }
+            },
+            {
+              id: 'orphan-file',
+              name: 'deleted.mp4',
+              mimeType: 'video/mp4',
+              appProperties: { kapiStudio: 'asset', kapiAssetKey: 'clip:deleted' }
+            },
+            {
+              id: 'foreign-file',
+              name: 'other.bin',
+              mimeType: 'application/octet-stream',
+              appProperties: { owner: 'user-created' }
+            },
+            {
+              id: 'manifest-file',
+              name: 'kapi-studio-project.json',
+              mimeType: 'application/json',
+              appProperties: { kapiStudio: 'asset', kapiAssetKey: 'project' }
+            }
+          ]
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+    }
+
+    if (url.pathname.includes('/upload/drive/v3/files')) {
+      uploadOrder.push('manifest-or-live-asset');
+      const fileId = url.pathname.endsWith('/active-file') ? 'active-file' : 'manifest-file';
+      return new Response(JSON.stringify({
+        id: fileId,
+        name: fileId === 'active-file' ? 'live.mp4' : 'kapi-studio-project.json',
+        mimeType: fileId === 'active-file' ? 'video/mp4' : 'application/json',
+        modifiedTime: '2026-12-17T06:00:00.000Z',
+        appProperties: { kapiStudio: 'asset' }
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+
+    if (url.pathname.endsWith('/drive/v3/files/project-folder') && method === 'PATCH') {
+      return new Response(JSON.stringify({ id: 'project-folder', name: 'Kapi-Studio — Cleanup test' }), {
+        status: 200, headers: { 'Content-Type': 'application/json' }
+      });
+    }
+
+    if (url.pathname.endsWith('/drive/v3/files/orphan-file') && method === 'PATCH') {
+      trashedIds.push('orphan-file');
+      return new Response(JSON.stringify({ id: 'orphan-file' }), {
+        status: 200, headers: { 'Content-Type': 'application/json' }
+      });
+    }
+
+    if (url.pathname.endsWith('/drive/v3/files/active-file') || url.pathname.endsWith('/drive/v3/files/foreign-file')) {
+      throw new Error('A retained or user-owned file must not be trashed.');
+    }
+
+    throw new Error(`Unexpected Google Drive request: ${method} ${url.toString()}`);
+  }) as typeof fetch;
+
+  const mediaBlob = new Blob(['live-media-source'], { type: 'video/mp4' });
+  const project = {
+    projectSchemaVersion: 3,
+    id: 'cleanup-project',
+    name: 'Cleanup test',
+    createdAt: '2026-12-17T00:00:00.000Z',
+    updatedAt: '2026-12-17T00:00:00.000Z',
+    settings: { ...DEFAULT_PROJECT_SETTINGS },
+    mediaLibrary: [{
+      ...makeClip('live'),
+      name: 'live.mp4',
+      mimeType: 'video/mp4',
+      file: mediaBlob
+    }],
+    timelineItems: [],
+    audioTracks: [],
+    textLayers: [],
+    sequences: [],
+    activeSequenceId: 'sequence-master'
+  } as unknown as ProjectState;
+
+  try {
+    const saved = await saveProjectToGoogleDrive(project, 'test-access-token');
+    assert.equal(saved.id, 'project-folder');
+    assert.deepEqual(trashedIds, ['orphan-file']);
+    assert.equal(uploadOrder.length, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test('Google Drive 403 errors preserve actionable API diagnostics', async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = (async () => new Response(
