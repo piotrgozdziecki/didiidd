@@ -71,6 +71,7 @@ interface MontageViewProps {
   onSwitchSequence: (sequenceId: string) => void;
   onOpenSubtitles: () => void;
   onOpenAudioStudio: () => void;
+  onUpdatePreviewVolume: (volume: number) => void;
 }
 
 type MobileDockTab = 'preview' | 'timeline' | 'inspector' | 'resources';
@@ -119,7 +120,8 @@ export function MontageView({
   onCreateSequence,
   onSwitchSequence,
   onOpenSubtitles,
-  onOpenAudioStudio
+  onOpenAudioStudio,
+  onUpdatePreviewVolume
 }: MontageViewProps) {
   const toast = useStudioToast();
 
@@ -1707,6 +1709,8 @@ export function MontageView({
                       setVolume(parseFloat(e.target.value));
                       if (isMuted) setIsMuted(false);
                     }}
+                    onPointerUp={(e) => onUpdatePreviewVolume(parseFloat(e.currentTarget.value))}
+                    onKeyUp={(e) => onUpdatePreviewVolume(parseFloat(e.currentTarget.value))}
                     className="w-16 accent-[#D5D8DE] cursor-pointer"
                   />
                 </div>
