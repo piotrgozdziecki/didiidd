@@ -239,8 +239,8 @@ export function SubtitlesModal({
 
   return (
     <ModalFrame
-      title="Napisy PL (AI z dźwięku + Edytor SRT)"
-      subtitle="Rozpoznaj automatycznie polską mowę z filmów i lektora lub dodaj napisy ręcznie."
+      title="Napisy PL i edytor SRT"
+      subtitle="Dodaj napisy ręcznie, importuj pliki SRT i edytuj segmenty na osi czasu."
       onClose={onClose}
     >
       <div className="space-y-5 text-xs">
@@ -252,7 +252,8 @@ export function SubtitlesModal({
           className="hidden"
         />
 
-        {/* AI Polish Speech Transcription Card */}
+        {/* AI transcription is available only in the server-backed deployment, not on static GitHub Pages. */}
+        {!isStaticPagesHost && (
         <div className="p-4 rounded-xl bg-[#D5D8DE]/10 border border-[#D5D8DE]/35 space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="space-y-0.5">
@@ -264,16 +265,11 @@ export function SubtitlesModal({
                 Analizuje dźwięk z ujęć i lektora, a następnie tworzy segmenty napisów z czasem
                 wejścia i wyjścia.
               </p>
-              {isStaticPagesHost && (
-                <p className="text-[11px] text-amber-200/90 leading-relaxed">
-                  Wersja publiczna: wymaga podłączenia backendu Gemini. Ręczne napisy i import SRT są dostępne.
-                </p>
-              )}
             </div>
 
             <button
               type="button"
-              disabled={isGeneratingAi || isStaticPagesHost}
+              disabled={isGeneratingAi}
               onClick={handleGenerateFromAudio}
               className="px-4 py-2.5 min-h-[42px] rounded-xl bg-[#D5D8DE] hover:bg-[#F2F3F5] text-[#08090B] font-bold flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap disabled:opacity-60 shrink-0"
             >
@@ -285,7 +281,7 @@ export function SubtitlesModal({
               ) : (
                 <>
                   <Sparkles className="w-4 h-4" />
-                  <span>{isStaticPagesHost ? 'Wymaga backendu Gemini' : 'Generuj napisy z dźwięku (PL)'}</span>
+                  <span>Generuj napisy z dźwięku (PL)</span>
                 </>
               )}
             </button>
@@ -302,6 +298,7 @@ export function SubtitlesModal({
             </div>
           )}
         </div>
+        )}
 
         {/* Manual Add Subtitle Form */}
         <div className="p-3.5 rounded-xl bg-[#090A0C] border border-white/[0.08] space-y-3">
