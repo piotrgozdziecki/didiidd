@@ -126,6 +126,8 @@ export function MontageView({
   const audioElsRef = useRef<Map<string, HTMLAudioElement>>(new Map());
   const rafRef = useRef<number | null>(null);
   const lastTickRef = useRef<number>(0);
+  const lastUiTickRef = useRef<number>(0);
+  const playbackTimeRef = useRef(0);
   const lastActiveItemIdRef = useRef<string | null>(null);
   const lastLoadedSrcRef = useRef<string>('');
   const pendingSeekRef = useRef<number | null>(null);
@@ -204,10 +206,11 @@ export function MontageView({
     [totalDuration, timelineZoom]
   );
 
-  // Playback loop via rAF
+  // Keep the playhead UI at 30 Hz; media elements continue playing at native frame rate.
   useEffect(() => {
     if (!isPlaying) {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      playbackTimeRef.current = currentTime;
       if (videoRef.current && !videoRef.current.paused) videoRef.current.pause();
       audioElsRef.current.forEach((el) => {
         if (!el.paused) el.pause();
@@ -216,19 +219,23 @@ export function MontageView({
     }
 
     lastTickRef.current = performance.now();
+    lastUiTickRef.current = lastTickRef.current;
+    playbackTimeRef.current = currentTime;
     const tick = (now: number) => {
       const dt = Math.min(0.1, (now - lastTickRef.current) / 1000);
       lastTickRef.current = now;
-
-      setCurrentTime((prev) => {
-        const next = prev + dt;
-        if (next >= totalDuration) {
-          setIsPlaying(false);
-          lastActiveItemIdRef.current = null;
-          return 0;
-        }
-        return next;
-      });
+      playbackTimeRef.current += dt;
+      if (playbackTimeRef.current >= totalDuration) {
+        playbackTimeRef.current = 0;
+        setCurrentTime(0);
+        setIsPlaying(false);
+        lastActiveItemIdRef.current = null;
+        return;
+      }
+      if (now - lastUiTickRef.current >= 1000 / 30) {
+        lastUiTickRef.current = now;
+        setCurrentTime(playbackTimeRef.current);
+      }
       rafRef.current = requestAnimationFrame(tick);
     };
 
@@ -374,7 +381,9 @@ export function MontageView({
 
   const handleSeek = useCallback(
     (timeSec: number) => {
-      setCurrentTime(Math.max(0, Math.min(totalDuration, timeSec)));
+      const nextTime = Math.max(0, Math.min(totalDuration, timeSec));
+      playbackTimeRef.current = nextTime;
+      setCurrentTime(nextTime);
     },
     [totalDuration]
   );
@@ -382,6 +391,7 @@ export function MontageView({
   const handlePlayToggle = useCallback(() => {
     if (totalDuration <= 0) return;
     if (currentTime >= totalDuration - 0.05) {
+      playbackTimeRef.current = 0;
       setCurrentTime(0);
       lastActiveItemIdRef.current = null;
     }
@@ -390,6 +400,7 @@ export function MontageView({
 
   const handleStop = useCallback(() => {
     setIsPlaying(false);
+    playbackTimeRef.current = 0;
     setCurrentTime(0);
     lastActiveItemIdRef.current = null;
   }, []);
@@ -416,11 +427,30 @@ export function MontageView({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
-      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) return;
+      if (
+        target.isContentEditable ||
+        target.closest('input, textarea, select, [contenteditable="true"]')
+      ) {
+        return;
+      }
+      const key = e.key.toLowerCase();
+      const hasModifier = e.ctrlKey || e.metaKey;
+      if (hasModifier && key === 'k') {
+        e.preventDefault();
+        handleSplitAtPlayhead();
+        return;
+      }
+      if (hasModifier && key === 'd' && selectedItemId) {
+        e.preventDefault();
+        onDuplicateTimelineItem(selectedItemId);
+        toast.showSuccess('Zduplikowano zaznaczone ujęcie.');
+        return;
+      }
+      if (target.closest('button, a[href], [role="button"]')) return;
       if (e.code === 'Space') {
         e.preventDefault();
         handlePlayToggle();
-      } else if (!e.ctrlKey && !e.metaKey && (e.key === 'b' || e.key === 'B')) {
+      } else if (!hasModifier && key === 'b') {
         e.preventDefault();
         handleSplitAtPlayhead();
       } else if (e.key === 'ArrowLeft') {
@@ -444,6 +474,7 @@ export function MontageView({
     currentTime,
     targetFps,
     selectedItemId,
+    onDuplicateTimelineItem,
     onDeleteTimelineItem,
     toast
   ]);
@@ -589,7 +620,7 @@ export function MontageView({
             onClick={handleSplitAtPlayhead}
             disabled={!activeItem}
             className="h-8 px-2.5 rounded-lg bg-[#1a1d24] hover:bg-[#14b8a6] hover:text-[#090a0d] border border-white/[0.08] text-zinc-100 font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-40 whitespace-nowrap transition-colors"
-            title="Rozetnij ujęcie w miejscu kursora (B)"
+            title="Rozetnij ujęcie w miejscu kursora (Ctrl+K lub B)"
           >
             <Scissors className="w-3.5 h-3.5" />
             <span>Rozetnij</span>
@@ -603,6 +634,7 @@ export function MontageView({
               toast.showSuccess('Zduplikowano zaznaczone ujęcie.');
             }}
             disabled={!selectedItem}
+            title="Klonuj ujęcie (Ctrl+D)"
             className="h-8 px-2 rounded-lg bg-[#1a1d24] hover:bg-[#222630] border border-white/[0.08] text-zinc-200 flex items-center gap-1 cursor-pointer disabled:opacity-40 whitespace-nowrap"
           >
             <Copy className="w-3.5 h-3.5 text-[#2dd4bf]" />
