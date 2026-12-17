@@ -6,6 +6,46 @@ const STORE_DRAFTS = 'project_drafts';
 const STORE_BLOBS = 'media_blobs';
 const LS_FALLBACK_KEY = 'kapi_studio_draft_fallback_v2';
 
+export interface BrowserStorageInfo {
+  supported: boolean;
+  persistent: boolean;
+  usageBytes: number | null;
+  quotaBytes: number | null;
+}
+
+let persistentStorageRequest: Promise<boolean> | null = null;
+
+/** Best-effort request to keep the app's local source files from automatic browser eviction. */
+export async function requestPersistentStorage(): Promise<boolean> {
+  if (typeof navigator === 'undefined' || !navigator.storage?.persist) return false;
+  if (!persistentStorageRequest) {
+    persistentStorageRequest = navigator.storage.persist().catch(() => false);
+  }
+  return persistentStorageRequest;
+}
+
+export async function getBrowserStorageInfo(): Promise<BrowserStorageInfo> {
+  if (typeof navigator === 'undefined' || !navigator.storage) {
+    return { supported: false, persistent: false, usageBytes: null, quotaBytes: null };
+  }
+
+  const storage = navigator.storage;
+  const supported = typeof storage.persist === 'function';
+  const [estimate, persistent] = await Promise.all([
+    storage.estimate().catch(() => null),
+    typeof storage.persisted === 'function'
+      ? storage.persisted().catch(() => false)
+      : Promise.resolve(false)
+  ]);
+
+  return {
+    supported,
+    persistent,
+    usageBytes: typeof estimate?.usage === 'number' ? estimate.usage : null,
+    quotaBytes: typeof estimate?.quota === 'number' ? estimate.quota : null
+  };
+}
+
 class UrlRegistry {
   private activeUrls = new Set<string>();
 
@@ -125,6 +165,7 @@ function saveLocalDraftFallback(project: ProjectState): void {
 
 export const studioStorage = {
   async saveProjectDraft(project: ProjectState): Promise<void> {
+    if (hasExternalMediaAssets(project)) await requestPersistentStorage();
     const db = await openDb();
     if (!db) {
       saveLocalDraftFallback(project);
@@ -165,6 +206,7 @@ export const studioStorage = {
     project: ProjectState,
     mediaEntries: Array<{ id: string; blob: Blob }>
   ): Promise<void> {
+    if (hasExternalMediaAssets(project)) await requestPersistentStorage();
     const uniqueEntries = Array.from(
       new Map(mediaEntries.map((entry) => [entry.id, entry])).values()
     );
@@ -278,6 +320,7 @@ export const studioStorage = {
   },
 
   async saveMediaBlob(id: string, blob: Blob): Promise<void> {
+    await requestPersistentStorage();
     const db = await openDb();
     if (!db) {
       throw new Error(
