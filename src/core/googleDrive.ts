@@ -11,7 +11,7 @@ const DRIVE_UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3';
 const DRIVE_SCOPE = 'openid email profile https://www.googleapis.com/auth/drive.file';
 // Client IDs are public identifiers in browser OAuth flows; never place a client secret here.
 export const GOOGLE_OAUTH_CLIENT_ID =
-  import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim() ||
+  import.meta.env?.VITE_GOOGLE_CLIENT_ID?.trim() ||
   '779943838263-hpr8m4v4ft39r11eggcsv52evqtgbao8.apps.googleusercontent.com';
 const PROJECT_FORMAT = 'kapi-studio-drive-project';
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
