@@ -436,7 +436,7 @@ export function StudioLayout({
               aria-label={appInstalled ? 'Aplikacja zainstalowana' : 'Zainstaluj Kapi-Studio'}
               title={appInstalled ? 'Aplikacja zainstalowana' : 'Zainstaluj Kapi-Studio'}
               disabled={appInstalled}
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-[#1C2230] text-[#91A8FF] transition-colors hover:bg-[#283247] hover:text-white disabled:text-emerald-300"
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-[#1C2230] text-[#91A8FF] transition-colors hover:bg-[#283247] hover:text-white disabled:text-[#91A8FF]"
             >
               {appInstalled ? <Check className="h-4 w-4" /> : <Smartphone className="h-4 w-4" />}
             </button>
