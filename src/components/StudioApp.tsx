@@ -385,6 +385,7 @@ export function StudioApp() {
             onSwitchSequence={switchSequence}
             onOpenSubtitles={() => setIsSubtitlesOpen(true)}
             onOpenAudioStudio={() => setIsAudioStudioOpen(true)}
+            onUpdatePreviewVolume={(previewVolume) => updateSettings({ previewVolume })}
           />
         )}
 
