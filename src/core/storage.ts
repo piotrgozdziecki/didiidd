@@ -16,15 +16,12 @@ export interface BrowserStorageInfo {
 let persistentStorageRequest: Promise<boolean> | null = null;
 
 /** Best-effort request to keep the app's local source files from automatic browser eviction. */
-export async function requestPersistentStorage(): Promise<boolean> {
+export async function requestPersistentStorage(retry = false): Promise<boolean> {
   if (typeof navigator === 'undefined' || !navigator.storage?.persist) return false;
-  if (!persistentStorageRequest) {
+  if (retry || !persistentStorageRequest) {
     persistentStorageRequest = navigator.storage.persist().catch(() => false);
   }
-  const granted = await persistentStorageRequest;
-  // A denial is not permanent; allow the user to retry later from Settings.
-  if (!granted) persistentStorageRequest = null;
-  return granted;
+  return persistentStorageRequest;
 }
 
 export async function getBrowserStorageInfo(): Promise<BrowserStorageInfo> {
@@ -35,7 +32,7 @@ export async function getBrowserStorageInfo(): Promise<BrowserStorageInfo> {
   const storage = navigator.storage;
   const supported = typeof storage.persist === 'function';
   const [estimate, persistent] = await Promise.all([
-    storage.estimate().catch(() => null),
+    typeof storage.estimate === 'function' ? storage.estimate().catch(() => null) : Promise.resolve(null),
     typeof storage.persisted === 'function'
       ? storage.persisted().catch(() => false)
       : Promise.resolve(false)
