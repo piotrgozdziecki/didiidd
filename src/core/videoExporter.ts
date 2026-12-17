@@ -33,6 +33,57 @@ export function getRenderFrameIntervalMs(fps: RenderExportOptions['fps']): numbe
   return 1000 / fps;
 }
 
+export type CanvasCaptureTrack = MediaStreamTrack & {
+  requestFrame?: () => void;
+};
+
+export interface CanvasCaptureStreamResult {
+  stream: MediaStream;
+  videoTrack: CanvasCaptureTrack;
+  manualFrameCapture: boolean;
+}
+
+/**
+ * Prefer manual frame capture only when requestFrame is actually available.
+ * Some browsers accept captureStream(0) but expose no requestFrame method;
+ * that produces a stream which never receives subsequent canvas frames.
+ */
+export function createCanvasCaptureStream(
+  canvas: Pick<HTMLCanvasElement, 'captureStream'>,
+  fps: RenderExportOptions['fps']
+): CanvasCaptureStreamResult {
+  let manualStream: MediaStream | null = null;
+
+  try {
+    manualStream = canvas.captureStream(0);
+    const manualTrack = manualStream.getVideoTracks()[0] as CanvasCaptureTrack | undefined;
+    if (manualTrack && typeof manualTrack.requestFrame === 'function') {
+      return {
+        stream: manualStream,
+        videoTrack: manualTrack,
+        manualFrameCapture: true
+      };
+    }
+  } catch {
+    // Older browsers may reject a zero-rate capture stream.
+  }
+
+  manualStream?.getTracks().forEach((track) => track.stop());
+
+  const automaticStream = canvas.captureStream(fps);
+  const automaticTrack = automaticStream.getVideoTracks()[0] as CanvasCaptureTrack | undefined;
+  if (!automaticTrack) {
+    automaticStream.getTracks().forEach((track) => track.stop());
+    throw new Error('Przeglądarka nie udostępniła ścieżki obrazu z Canvas.');
+  }
+
+  return {
+    stream: automaticStream,
+    videoTrack: automaticTrack,
+    manualFrameCapture: false
+  };
+}
+
 function loadImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     const img = new Image();
@@ -302,32 +353,28 @@ export async function renderProjectToVideo(
 
   const renderFps = options.fps;
   let videoStream: MediaStream;
+  let activeVideoTrack: CanvasCaptureTrack;
   try {
-    videoStream = canvas.captureStream(0);
+    const capture = createCanvasCaptureStream(canvas, renderFps);
+    videoStream = capture.stream;
+    activeVideoTrack = capture.videoTrack;
   } catch {
-    try {
-      videoStream = canvas.captureStream(renderFps);
-    } catch {
-      audioSources.forEach((source) => {
-        try { source.stop(); } catch {}
-      });
-      combinedTracks.forEach((track) => track.stop());
-      videoCache.forEach((video) => {
-        try {
-          video.pause();
-          video.removeAttribute('src');
-          video.load();
-        } catch {}
-      });
-      videoCache.clear();
-      imageCache.clear();
-      canvas.remove();
-      throw new Error('Nie udało się uruchomić przechwytywania obrazu. Spróbuj niższej rozdzielczości lub innej przeglądarki.');
-    }
+    audioSources.forEach((source) => {
+      try { source.stop(); } catch {}
+    });
+    combinedTracks.forEach((track) => track.stop());
+    videoCache.forEach((video) => {
+      try {
+        video.pause();
+        video.removeAttribute('src');
+        video.load();
+      } catch {}
+    });
+    videoCache.clear();
+    imageCache.clear();
+    canvas.remove();
+    throw new Error('Nie udało się uruchomić przechwytywania obrazu. Spróbuj niższej rozdzielczości lub innej przeglądarki.');
   }
-  const activeVideoTrack = videoStream.getVideoTracks()[0] as
-    | (MediaStreamTrack & { requestFrame?: () => void })
-    | undefined;
   videoStream.getVideoTracks().forEach((tr) => combinedTracks.push(tr));
 
   let hasMixedAudio = false;
