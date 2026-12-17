@@ -177,7 +177,7 @@ export function useProject() {
     [cacheLiveRefs]
   );
 
-  const saveNow = useCallback(async () => {
+  const saveNow = useCallback(async (): Promise<boolean> => {
     setSaveStatus('saving');
     try {
       await studioStorage.saveProjectDraft(sanitizeProjectForStorage(project));
@@ -185,8 +185,10 @@ export function useProject() {
         new Date().toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })
       );
       setSaveStatus('saved');
+      return true;
     } catch {
       setSaveStatus('unsaved');
+      return false;
     }
   }, [project]);
 
@@ -456,19 +458,21 @@ export function useProject() {
 
   const splitTimelineItem = useCallback(
     (id: string, timelineTimeSec: number): boolean => {
-      let didSplit = false;
+      // Calculate the result synchronously so the UI gets a reliable success value.
+      // React may defer the updater passed to setProject, so mutating a local flag
+      // from inside that updater is not a safe way to report whether the split worked.
+      const preview = splitTimelineItemAtTime(project.timelineItems, id, timelineTimeSec);
+      if (!preview.didSplit) return false;
+
       commitState((prev) => {
-        const res = splitTimelineItemAtTime(prev.timelineItems, id, timelineTimeSec);
-        didSplit = res.didSplit;
-        if (!res.didSplit) return prev;
-        return {
-          ...prev,
-          timelineItems: res.items
-        };
+        const result = splitTimelineItemAtTime(prev.timelineItems, id, timelineTimeSec);
+        return result.didSplit
+          ? { ...prev, timelineItems: result.items }
+          : prev;
       });
-      return didSplit;
+      return true;
     },
-    [commitState]
+    [commitState, project.timelineItems]
   );
 
   const addAudioTrack = useCallback(
