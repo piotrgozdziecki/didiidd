@@ -21,7 +21,10 @@ export async function requestPersistentStorage(): Promise<boolean> {
   if (!persistentStorageRequest) {
     persistentStorageRequest = navigator.storage.persist().catch(() => false);
   }
-  return persistentStorageRequest;
+  const granted = await persistentStorageRequest;
+  // A denial is not permanent; allow the user to retry later from Settings.
+  if (!granted) persistentStorageRequest = null;
+  return granted;
 }
 
 export async function getBrowserStorageInfo(): Promise<BrowserStorageInfo> {
