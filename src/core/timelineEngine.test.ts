@@ -627,17 +627,3 @@ test('Google Drive connection requires the explicit drive.file permission', () =
     false
   );
 });
-
-
-test('Google Drive OAuth requires an explicitly granted drive.file scope', () => {
-  assert.equal(hasGoogleDriveFileScope(undefined), false);
-  assert.equal(hasGoogleDriveFileScope('openid email profile'), false);
-  assert.equal(
-    hasGoogleDriveFileScope('openid email profile https://www.googleapis.com/auth/drive.file'),
-    true
-  );
-  assert.equal(
-    hasGoogleDriveFileScope('https://www.googleapis.com/auth/drive.readonly'),
-    false
-  );
-});
