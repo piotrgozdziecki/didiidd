@@ -1,0 +1,257 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  alignTimelineToBpm,
+  computeColorFilterCss,
+  computeTimeRulerTicks,
+  computeTransitionVisual,
+  DEFAULT_COLOR_ADJUSTMENTS,
+  DEFAULT_PROJECT_SETTINGS,
+  exportSubtitlesToSrt,
+  getResolutionDimensions,
+  parseSrtToTextLayers,
+  rehydrateMediaRefs,
+  reorderTimelineItems,
+  resequenceTimelineItems,
+  sanitizeProjectForStorage,
+  slugifyFileName,
+  splitTimelineItemAtTime,
+  switchProjectSequence,
+  syncMediaUsage
+} from './timelineEngine';
+import type { MediaClip, ProjectState, TimelineItem } from '../types/project';
+
+function makeItem(id: string, clipId: string, start: number, duration: number, speed = 1): TimelineItem {
+  return {
+    id,
+    clipId,
+    trackId: 'v1',
+    sourceStart: 0,
+    sourceEnd: duration * speed,
+    timelineStart: start,
+    duration,
+    speed,
+    volume: 1,
+    muted: false,
+    fitMode: 'fit',
+    scale: 1,
+    rotation: 0,
+    transitionIn: 'cut',
+    transitionOut: 'cut',
+    transitionDuration: 0.5
+  };
+}
+
+function makeClip(id: string, duration = 10, type: 'video' | 'image' = 'video'): MediaClip {
+  return {
+    id,
+    name: `${id}.mp4`,
+    type,
+    duration,
+    width: 1920,
+    height: 1080,
+    aspectRatio: '16:9',
+    orientation: 'landscape',
+    fps: 30,
+    size: 1024,
+    category: 'unassigned',
+    status: 'unused',
+    usageCount: 0,
+    isFavorite: false,
+    tags: [],
+    thumbnailUrl: '',
+    objectUrl: 'blob:http://localhost:3000/fake-url',
+    hasAudio: type === 'video',
+    createdAt: '2026-01-01T00:00:00.000Z'
+  };
+}
+
+test('resequenceTimelineItems eliminates gaps and overlaps deterministically', () => {
+  const items = [makeItem('a', 'c1', 0, 4), makeItem('b', 'c2', 12, 3.5), makeItem('c', 'c3', 13, 2)];
+  const result = resequenceTimelineItems(items);
+  assert.equal(result[0].timelineStart, 0);
+  assert.equal(result[1].timelineStart, 4);
+  assert.equal(result[2].timelineStart, 7.5);
+});
+
+test('splitTimelineItemAtTime splits respecting playback speed and guards edge margins', () => {
+  const items = [makeItem('a', 'c1', 0, 6, 2)];
+  const tooClose = splitTimelineItemAtTime(items, 'a', 0.05);
+  assert.equal(tooClose.didSplit, false);
+  assert.equal(tooClose.items.length, 1);
+
+  const split = splitTimelineItemAtTime(items, 'a', 2.5, () => 'a_part2');
+  assert.equal(split.didSplit, true);
+  assert.equal(split.items.length, 2);
+  assert.equal(split.items[0].duration, 2.5);
+  assert.equal(split.items[0].sourceEnd, 5); // 2.5s * 2x speed
+  assert.equal(split.items[1].id, 'a_part2');
+  assert.equal(split.items[1].sourceStart, 5);
+  assert.equal(split.items[1].timelineStart, 2.5);
+  assert.equal(split.items[1].duration, 3.5);
+});
+
+test('reorderTimelineItems moves clips and recalculates timelineStart', () => {
+  const items = [makeItem('a', 'c1', 0, 3), makeItem('b', 'c2', 3, 5), makeItem('c', 'c3', 8, 2)];
+  const reordered = reorderTimelineItems(items, 2, 0);
+  assert.deepEqual(
+    reordered.map((i) => i.id),
+    ['c', 'a', 'b']
+  );
+  assert.deepEqual(
+    reordered.map((i) => i.timelineStart),
+    [0, 2, 5]
+  );
+});
+
+test('sanitizeProjectForStorage strips blob URLs while rehydrateMediaRefs restores live handles for Undo', () => {
+  const clip = makeClip('clip_1', 8);
+  const project: ProjectState = {
+    projectSchemaVersion: 2,
+    id: 'p1',
+    name: 'Test',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    settings: { ...DEFAULT_PROJECT_SETTINGS, watermarkText: 'Kapi' },
+    mediaLibrary: [clip],
+    timelineItems: [makeItem('ti_1', 'clip_1', 0, 8)],
+    audioTracks: [
+      {
+        id: 'au_1',
+        name: 'Track',
+        trackType: 'music',
+        objectUrl: 'blob:http://localhost:3000/music-1',
+        duration: 15,
+        timelineStart: 0,
+        volume: 0.8,
+        fadeIn: 1,
+        fadeOut: 1,
+        muted: false
+      }
+    ],
+    textLayers: [],
+    sequences: [],
+    activeSequenceId: 'seq_1'
+  };
+
+  const sanitized = sanitizeProjectForStorage(project);
+  assert.equal(sanitized.mediaLibrary[0].objectUrl, '');
+  assert.equal(sanitized.audioTracks[0].objectUrl, '');
+  assert.equal(sanitized.settings.watermarkText, 'Kapi');
+
+  const liveMedia = new Map([['clip_1', { objectUrl: 'blob:http://localhost:3000/fake-url' }]]);
+  const liveAudio = new Map([['au_1', { objectUrl: 'blob:http://localhost:3000/music-1' }]]);
+  const restored = rehydrateMediaRefs(sanitized, liveMedia, liveAudio);
+  assert.equal(restored.mediaLibrary[0].objectUrl, 'blob:http://localhost:3000/fake-url');
+  assert.equal(restored.audioTracks[0].objectUrl, 'blob:http://localhost:3000/music-1');
+});
+
+test('switchProjectSequence flushes active edits before switching and restores them on return', () => {
+  const baseItem = makeItem('ti_1', 'c1', 0, 4);
+  const editedItem = makeItem('ti_2', 'c1', 4, 3);
+  const project: ProjectState = {
+    projectSchemaVersion: 2,
+    id: 'p1',
+    name: 'MultiSeq',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    settings: { ...DEFAULT_PROJECT_SETTINGS, aspectRatio: '16:9' },
+    mediaLibrary: [makeClip('c1', 10)],
+    timelineItems: [baseItem, editedItem],
+    audioTracks: [],
+    textLayers: [],
+    activeSequenceId: 'seq_master',
+    sequences: [
+      {
+        id: 'seq_master',
+        name: 'Master 16:9',
+        aspectRatio: '16:9',
+        targetResolution: '1080p',
+        targetFps: 30,
+        timelineItems: [baseItem],
+        audioTracks: [],
+        textLayers: [],
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z'
+      },
+      {
+        id: 'seq_reels',
+        name: 'Reels 9:16',
+        aspectRatio: '9:16',
+        targetResolution: 'vertical_1080p',
+        targetFps: 60,
+        timelineItems: [],
+        audioTracks: [],
+        textLayers: [],
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z'
+      }
+    ]
+  };
+
+  const onReels = switchProjectSequence(project, 'seq_reels');
+  assert.equal(onReels.activeSequenceId, 'seq_reels');
+  assert.equal(onReels.settings.aspectRatio, '9:16');
+  assert.equal(onReels.timelineItems.length, 0);
+
+  const backToMaster = switchProjectSequence(onReels, 'seq_master');
+  assert.equal(backToMaster.timelineItems.length, 2);
+  assert.equal(backToMaster.settings.aspectRatio, '16:9');
+});
+
+test('syncMediaUsage, alignTimelineToBpm, SRT roundtrip, color CSS & transitions work accurately', () => {
+  const clips = [makeClip('c1', 12, 'video'), makeClip('c2', 5, 'image')];
+  const items = [makeItem('i1', 'c1', 0, 6), makeItem('i2', 'c2', 6, 5)];
+  const synced = syncMediaUsage(clips, items);
+  assert.equal(synced[0].usageCount, 1);
+  assert.equal(synced[0].status, 'used');
+
+  const aligned = alignTimelineToBpm(items, new Map(clips.map((c) => [c.id, c])), 120, 4);
+  assert.equal(aligned[0].duration, 2); // 4 beats at 120 BPM = 2.0s
+  assert.equal(aligned[1].timelineStart, 2);
+  assert.equal(aligned[1].duration, 2);
+
+  const srt = exportSubtitlesToSrt([
+    {
+      id: 't1',
+      text: 'Witaj w Kapi-Studio',
+      style: 'cinematic',
+      timelineStart: 1.5,
+      duration: 3.25,
+      positionY: 0.85,
+      fontSize: 22,
+      color: '#ffffff',
+      backgroundColor: 'rgba(0,0,0,0.7)'
+    }
+  ]);
+  assert.match(srt, /00:00:01,500 --> 00:00:04,750/);
+  const parsed = parseSrtToTextLayers(srt);
+  assert.equal(parsed.length, 1);
+  assert.equal(parsed[0].text, 'Witaj w Kapi-Studio');
+  assert.equal(parsed[0].timelineStart, 1.5);
+
+  const css = computeColorFilterCss({ ...DEFAULT_COLOR_ADJUSTMENTS, contrast: 120, warmth: 20 });
+  assert.match(css, /contrast\(1\.20\)/);
+  assert.match(css, /sepia\(/);
+
+  const fadeItem: TimelineItem = { ...items[0], transitionIn: 'fade', transitionDuration: 1.0 };
+  const visual = computeTransitionVisual(fadeItem, 0.2);
+  assert.ok(visual.overlayColor?.startsWith('rgba(0, 0, 0,'));
+
+  const ticks = computeTimeRulerTicks(30, 100);
+  assert.ok(ticks.length >= 4 && ticks[0] === 0);
+
+  const zoomedTicks = computeTimeRulerTicks(10, 250);
+  assert.ok(zoomedTicks.length >= 5);
+
+  const dims169 = getResolutionDimensions('1080p', '16:9');
+  assert.deepEqual(dims169, { width: 1920, height: 1080 });
+
+  const dims916 = getResolutionDimensions('vertical_1080p', '9:16');
+  assert.deepEqual(dims916, { width: 1080, height: 1920 });
+
+  const dims11 = getResolutionDimensions('1080p', '1:1');
+  assert.deepEqual(dims11, { width: 1080, height: 1080 });
+
+  assert.equal(slugifyFileName('Podróż przez Alpy (Łódź)'), 'podroz_przez_alpy_lodz');
+});

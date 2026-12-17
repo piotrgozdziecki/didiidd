@@ -1,0 +1,1437 @@
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import {
+  Play,
+  Pause,
+  Square,
+  Scissors,
+  Volume2,
+  VolumeX,
+  RotateCw,
+  Trash2,
+  Film,
+  Layers,
+  Maximize2,
+  Minimize2,
+  ZoomIn,
+  ZoomOut,
+  Palette,
+  Music,
+  Type,
+  Plus,
+  Copy,
+  Smartphone,
+  Sliders,
+  X,
+  Mic
+} from 'lucide-react';
+import type {
+  AspectRatioMode,
+  AudioTrackItem,
+  ColorAdjustments,
+  ColorGradePreset,
+  MediaClip,
+  ProjectState,
+  TimelineItem
+} from '../../types/project';
+import {
+  COLOR_GRADE_PRESETS,
+  computeColorFilterCss,
+  computeTimeRulerTicks,
+  computeTransitionVisual,
+  formatTimePrecise,
+  formatTimeSimple,
+  getTotalTimelineDuration
+} from '../../core/timelineEngine';
+import { ResourceBrowser } from './ResourceBrowser';
+import { ClipInspector } from './ClipInspector';
+import { useStudioToast } from '../common/ToastContext';
+
+interface MontageViewProps {
+  project: ProjectState;
+  onUpdateTimelineItem: (id: string, updates: Partial<TimelineItem>) => void;
+  onReplaceTimelineItems: (items: TimelineItem[]) => void;
+  onDeleteTimelineItem: (id: string) => void;
+  onDuplicateTimelineItem: (id: string) => void;
+  onMoveTimelineItemOrder: (fromIndex: number, toIndex: number) => void;
+  onSplitTimelineItem: (id: string, timelineTimeSec: number) => boolean;
+  onAddClipsToTimeline: (clips: MediaClip[]) => void;
+  onUpdateAudioTrack: (id: string, updates: Partial<AudioTrackItem>) => void;
+  onRemoveAudioTrack: (id: string) => void;
+  onSelectColorPreset: (preset: ColorGradePreset) => void;
+  onUpdateColorGrade: (updates: Partial<ColorAdjustments>) => void;
+  onChangeAspectRatio: (ratio: AspectRatioMode) => void;
+  onCreateSequence: (name: string, aspectRatio: AspectRatioMode) => void;
+  onSwitchSequence: (sequenceId: string) => void;
+  onDuplicateSequenceAsReels: () => void;
+  onNavigateMedia: () => void;
+  onOpenSubtitles: () => void;
+  onOpenAudioStudio: () => void;
+}
+
+type MobileDockTab = 'timeline' | 'inspector' | 'resources';
+
+export function MontageView({
+  project,
+  onUpdateTimelineItem,
+  onReplaceTimelineItems,
+  onDeleteTimelineItem,
+  onDuplicateTimelineItem,
+  onMoveTimelineItemOrder,
+  onSplitTimelineItem,
+  onAddClipsToTimeline,
+  onUpdateAudioTrack,
+  onRemoveAudioTrack,
+  onSelectColorPreset,
+  onUpdateColorGrade,
+  onChangeAspectRatio,
+  onCreateSequence,
+  onSwitchSequence,
+  onDuplicateSequenceAsReels,
+  onNavigateMedia,
+  onOpenSubtitles,
+  onOpenAudioStudio
+}: MontageViewProps) {
+  const toast = useStudioToast();
+
+  const clipMap = useMemo(
+    () => new Map<string, MediaClip>(project.mediaLibrary.map((c) => [c.id, c])),
+    [project.mediaLibrary]
+  );
+
+  const sortedItems = useMemo(
+    () => [...project.timelineItems].sort((a, b) => a.timelineStart - b.timelineStart),
+    [project.timelineItems]
+  );
+
+  const totalDuration = useMemo(() => getTotalTimelineDuration(sortedItems), [sortedItems]);
+
+  const [selectedItemId, setSelectedItemId] = useState<string | null>(sortedItems[0]?.id || null);
+  const [mobileDockTab, setMobileDockTab] = useState<MobileDockTab>('timeline');
+  const [currentTime, setCurrentTime] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [volume, setVolume] = useState(project.settings.masterVolume ?? 0.9);
+  const [isMuted, setIsMuted] = useState(false);
+  const [timelineZoom, setTimelineZoom] = useState(100);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isColorDrawerOpen, setIsColorDrawerOpen] = useState(false);
+  const [isNewSeqOpen, setIsNewSeqOpen] = useState(false);
+  const [newSeqName, setNewSeqName] = useState('');
+  const [newSeqAspect, setNewSeqAspect] = useState<AspectRatioMode>('16:9');
+  const [draggedIdx, setDraggedIdx] = useState<number | null>(null);
+  const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
+  const [isScrubbingRuler, setIsScrubbingRuler] = useState(false);
+
+  const playerBoxRef = useRef<HTMLDivElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const audioElsRef = useRef<Map<string, HTMLAudioElement>>(new Map());
+  const rafRef = useRef<number | null>(null);
+  const lastTickRef = useRef<number>(0);
+  const lastActiveItemIdRef = useRef<string | null>(null);
+
+  const aspectMode = project.settings.aspectRatio;
+  const targetFps = project.settings.targetFps || 30;
+  const currentFrame = Math.floor(currentTime * targetFps);
+
+  // Keep selectedItemId valid
+  useEffect(() => {
+    if (sortedItems.length === 0) {
+      if (selectedItemId !== null) setSelectedItemId(null);
+    } else if (!selectedItemId || !sortedItems.some((i) => i.id === selectedItemId)) {
+      setSelectedItemId(sortedItems[0].id);
+    }
+  }, [sortedItems, selectedItemId]);
+
+  // Clamp playhead when timeline shrinks
+  useEffect(() => {
+    if (totalDuration === 0) {
+      setCurrentTime(0);
+      setIsPlaying(false);
+    } else if (currentTime > totalDuration) {
+      setCurrentTime(Math.max(0, totalDuration - 0.05));
+    }
+  }, [totalDuration, currentTime]);
+
+  const selectedItem = sortedItems.find((i) => i.id === selectedItemId) || null;
+  const selectedClip = selectedItem ? clipMap.get(selectedItem.clipId) || null : null;
+
+  const activeItem = useMemo(() => {
+    if (sortedItems.length === 0) return undefined;
+    return (
+      sortedItems.find(
+        (item) => currentTime >= item.timelineStart && currentTime < item.timelineStart + item.duration
+      ) || sortedItems[sortedItems.length - 1]
+    );
+  }, [sortedItems, currentTime]);
+
+  const activeClip = activeItem ? clipMap.get(activeItem.clipId) : undefined;
+  const activeSourceUrl = activeClip ? activeClip.objectUrl || activeClip.thumbnailUrl : '';
+
+  const activeSubs = useMemo(
+    () =>
+      project.textLayers.filter(
+        (tl) => currentTime >= tl.timelineStart && currentTime < tl.timelineStart + tl.duration
+      ),
+    [project.textLayers, currentTime]
+  );
+
+  const activeTitleCard = useMemo(() => {
+    if (!activeItem?.titleCard?.enabled) return null;
+    const offset = currentTime - activeItem.timelineStart;
+    return offset >= 0 && offset < activeItem.titleCard.duration ? activeItem.titleCard : null;
+  }, [activeItem, currentTime]);
+
+  const activeOutroCard = useMemo(() => {
+    if (!activeItem?.outroCard?.enabled) return null;
+    const offset = currentTime - activeItem.timelineStart;
+    return offset >= Math.max(0, activeItem.duration - activeItem.outroCard.duration)
+      ? activeItem.outroCard
+      : null;
+  }, [activeItem, currentTime]);
+
+  const transitionVisual = useMemo(
+    () => computeTransitionVisual(activeItem, currentTime),
+    [activeItem, currentTime]
+  );
+
+  const combinedFilterCss = useMemo(
+    () => computeColorFilterCss(project.settings.colorGrade, activeItem?.colorAdjustments),
+    [project.settings.colorGrade, activeItem?.colorAdjustments]
+  );
+
+  const timeRulerTicks = useMemo(
+    () => computeTimeRulerTicks(totalDuration, timelineZoom),
+    [totalDuration, timelineZoom]
+  );
+
+  // Playback loop via rAF
+  useEffect(() => {
+    if (!isPlaying) {
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      if (videoRef.current && !videoRef.current.paused) videoRef.current.pause();
+      audioElsRef.current.forEach((el) => {
+        if (!el.paused) el.pause();
+      });
+      return;
+    }
+
+    lastTickRef.current = performance.now();
+    const tick = (now: number) => {
+      const dt = Math.min(0.1, (now - lastTickRef.current) / 1000);
+      lastTickRef.current = now;
+
+      setCurrentTime((prev) => {
+        const next = prev + dt;
+        if (next >= totalDuration) {
+          setIsPlaying(false);
+          lastActiveItemIdRef.current = null;
+          return 0;
+        }
+        return next;
+      });
+      rafRef.current = requestAnimationFrame(tick);
+    };
+
+    rafRef.current = requestAnimationFrame(tick);
+    return () => {
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    };
+  }, [isPlaying, totalDuration]);
+
+  // Sync HTML5 video accurately across split clips & pause cleanly when switching to images
+  useEffect(() => {
+    const vid = videoRef.current;
+    if (!vid) return;
+
+    if (!activeItem || !activeClip || activeClip.type !== 'video') {
+      if (!vid.paused) {
+        try {
+          vid.pause();
+        } catch {}
+      }
+      lastActiveItemIdRef.current = null;
+      return;
+    }
+
+    if (activeSourceUrl && vid.src !== activeSourceUrl) {
+      vid.src = activeSourceUrl;
+    }
+
+    const offset = Math.max(0, currentTime - activeItem.timelineStart);
+    const speed = activeItem.speed || 1;
+    const targetSrcTime = activeItem.sourceStart + offset * speed;
+
+    const itemChanged = lastActiveItemIdRef.current !== activeItem.id;
+    if (itemChanged) {
+      lastActiveItemIdRef.current = activeItem.id;
+      if (Number.isFinite(targetSrcTime)) {
+        try {
+          vid.currentTime = targetSrcTime;
+        } catch {}
+      }
+    } else if (!isPlaying || Math.abs(vid.currentTime - targetSrcTime) > 0.55) {
+      if (Number.isFinite(targetSrcTime)) {
+        try {
+          vid.currentTime = targetSrcTime;
+        } catch {}
+      }
+    }
+
+    const mutedNow = isMuted || activeItem.muted;
+    vid.muted = mutedNow;
+    vid.volume = mutedNow ? 0 : Math.max(0, Math.min(1, volume * activeItem.volume));
+    vid.playbackRate = speed;
+
+    if (isPlaying && vid.paused) {
+      vid.play().catch(() => {});
+    } else if (!isPlaying && !vid.paused) {
+      vid.pause();
+    }
+  }, [activeItem, activeClip, activeSourceUrl, currentTime, isPlaying, isMuted, volume]);
+
+  // Sync external/synthesized audio tracks cleanly
+  useEffect(() => {
+    const currentIds = new Set(project.audioTracks.map((t) => t.id));
+    audioElsRef.current.forEach((el, id) => {
+      if (!currentIds.has(id)) {
+        el.pause();
+        el.src = '';
+        audioElsRef.current.delete(id);
+      }
+    });
+
+    project.audioTracks.forEach((track) => {
+      if (!track.objectUrl) return;
+      let el = audioElsRef.current.get(track.id);
+      if (!el) {
+        el = new Audio(track.objectUrl);
+        el.preload = 'auto';
+        audioElsRef.current.set(track.id, el);
+      } else if (el.src !== track.objectUrl) {
+        el.src = track.objectUrl;
+      }
+
+      const inRange =
+        currentTime >= track.timelineStart && currentTime < track.timelineStart + track.duration;
+      const trackTime = Math.max(0, currentTime - track.timelineStart);
+      const duckFactor =
+        project.settings.audioDucking &&
+        track.trackType === 'music' &&
+        project.audioTracks.some(
+          (vo) =>
+            vo.trackType === 'voiceover' &&
+            !vo.muted &&
+            currentTime >= vo.timelineStart &&
+            currentTime < vo.timelineStart + vo.duration
+        )
+          ? Math.max(0.2, 1 - project.settings.duckingIntensity / 120)
+          : 1;
+
+      el.muted = isMuted || track.muted;
+      el.volume = el.muted ? 0 : Math.max(0, Math.min(1, volume * track.volume * duckFactor));
+
+      if (isPlaying && inRange) {
+        if (Math.abs(el.currentTime - trackTime) > 0.6) {
+          try {
+            el.currentTime = trackTime;
+          } catch {}
+        }
+        if (el.paused) el.play().catch(() => {});
+      } else if (!el.paused) {
+        el.pause();
+      }
+    });
+  }, [
+    project.audioTracks,
+    project.settings.audioDucking,
+    project.settings.duckingIntensity,
+    currentTime,
+    isPlaying,
+    isMuted,
+    volume
+  ]);
+
+  useEffect(() => {
+    return () => {
+      audioElsRef.current.forEach((el) => {
+        el.pause();
+        el.src = '';
+      });
+      audioElsRef.current.clear();
+    };
+  }, []);
+
+  const handleSeek = useCallback(
+    (timeSec: number) => {
+      setCurrentTime(Math.max(0, Math.min(totalDuration, timeSec)));
+    },
+    [totalDuration]
+  );
+
+  const handlePlayToggle = useCallback(() => {
+    if (totalDuration <= 0) return;
+    if (currentTime >= totalDuration - 0.05) {
+      setCurrentTime(0);
+      lastActiveItemIdRef.current = null;
+    }
+    setIsPlaying((prev) => !prev);
+  }, [totalDuration, currentTime]);
+
+  const handleStop = useCallback(() => {
+    setIsPlaying(false);
+    setCurrentTime(0);
+    lastActiveItemIdRef.current = null;
+  }, []);
+
+  const handleSplitAtPlayhead = useCallback(() => {
+    if (!activeItem) {
+      toast.showWarning('Ustaw kursor czasu na ujęciu, które chcesz rozciąć.');
+      return;
+    }
+    // If playhead sits right at 0 or very close to edge, split cleanly at midpoint of selected/active item
+    let splitTargetTime = currentTime;
+    const localOffset = currentTime - activeItem.timelineStart;
+    if (localOffset < 0.2 || localOffset > activeItem.duration - 0.2) {
+      splitTargetTime = activeItem.timelineStart + activeItem.duration / 2;
+    }
+    const ok = onSplitTimelineItem(activeItem.id, splitTargetTime);
+    if (ok) {
+      toast.showSuccess(`Rozcięto ujęcie w punkcie ${formatTimeSimple(splitTargetTime)}.`);
+    } else {
+      toast.showWarning('Ujęcie jest zbyt krótkie, aby je rozciąć.');
+    }
+  }, [activeItem, currentTime, onSplitTimelineItem, toast]);
+
+  // Keyboard shortcuts
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement;
+      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        handlePlayToggle();
+      } else if (!e.ctrlKey && !e.metaKey && (e.key === 'b' || e.key === 'B')) {
+        e.preventDefault();
+        handleSplitAtPlayhead();
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        handleSeek(currentTime - (e.shiftKey ? 1 : 1 / targetFps));
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        handleSeek(currentTime + (e.shiftKey ? 1 : 1 / targetFps));
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedItemId) {
+        e.preventDefault();
+        onDeleteTimelineItem(selectedItemId);
+        toast.showInfo('Usunięto ujęcie z osi czasu.');
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [
+    handlePlayToggle,
+    handleSplitAtPlayhead,
+    handleSeek,
+    currentTime,
+    targetFps,
+    selectedItemId,
+    onDeleteTimelineItem,
+    toast
+  ]);
+
+  const handleTrackPointerSeek = (clientX: number, rect: DOMRect) => {
+    if (totalDuration <= 0) return;
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+    handleSeek(ratio * totalDuration);
+  };
+
+  useEffect(() => {
+    if (!isNewSeqOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsNewSeqOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isNewSeqOpen]);
+
+  const handleApplyDurationToAllImages = (dur: number) => {
+    const imageIds = new Set(project.mediaLibrary.filter((m) => m.type === 'image').map((m) => m.id));
+    const updated = sortedItems.map((it) =>
+      imageIds.has(it.clipId)
+        ? { ...it, duration: dur, sourceEnd: Number((it.sourceStart + dur).toFixed(2)) }
+        : it
+    );
+    onReplaceTimelineItems(updated);
+    toast.showSuccess(`Ustawiono ${dur.toFixed(1)}s dla wszystkich zdjęć na osi.`);
+  };
+
+  const toggleFullscreen = () => {
+    if (!playerBoxRef.current) return;
+    if (!document.fullscreenElement && !isFullscreen) {
+      playerBoxRef.current.requestFullscreen?.().catch(() => {});
+      setIsFullscreen(true);
+    } else {
+      if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+      setIsFullscreen(false);
+    }
+  };
+
+  const trackMinWidthPx = Math.max(320, sortedItems.length * 80);
+
+  const resourceNode = (
+    <ResourceBrowser
+      project={project}
+      onAddClipToTimeline={(clip) => {
+        onAddClipsToTimeline([clip]);
+        toast.showSuccess(`Dodano „${clip.name}” na oś czasu.`);
+      }}
+      onNavigateMedia={onNavigateMedia}
+      onSelectColorPreset={(preset) => {
+        onSelectColorPreset(preset);
+        toast.showSuccess(`Zastosowano filtr: ${COLOR_GRADE_PRESETS[preset].name}`);
+      }}
+      onOpenSubtitles={onOpenSubtitles}
+      onOpenAudioStudio={onOpenAudioStudio}
+    />
+  );
+
+  const inspectorNode = (
+    <ClipInspector
+      selectedItem={selectedItem}
+      selectedClip={selectedClip}
+      canMovePrev={Boolean(selectedItem && sortedItems.findIndex((i) => i.id === selectedItem.id) > 0)}
+      canMoveNext={Boolean(
+        selectedItem &&
+          sortedItems.findIndex((i) => i.id === selectedItem.id) < sortedItems.length - 1
+      )}
+      onUpdateItem={onUpdateTimelineItem}
+      onDeleteItem={(id) => {
+        onDeleteTimelineItem(id);
+        toast.showInfo('Usunięto ujęcie z osi czasu.');
+      }}
+      onDuplicateItem={(id) => {
+        onDuplicateTimelineItem(id);
+        toast.showSuccess('Zduplikowano ujęcie na osi.');
+      }}
+      onMoveOrder={(dir) => {
+        if (!selectedItem) return;
+        const idx = sortedItems.findIndex((i) => i.id === selectedItem.id);
+        const target = dir === 'prev' ? idx - 1 : idx + 1;
+        if (target >= 0 && target < sortedItems.length) {
+          onMoveTimelineItemOrder(idx, target);
+        }
+      }}
+      onApplyDurationToAllImages={handleApplyDurationToAllImages}
+    />
+  );
+
+  const timelineNode = (
+    <div className="bg-[#13151a] border border-white/[0.08] rounded-xl p-2.5 sm:p-3 space-y-2">
+      {/* Timeline Toolbar: Sequence + Primary Cut Actions + Zoom */}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <div className="flex items-center gap-1.5 bg-[#0b0c0f] border border-white/[0.08] rounded-lg px-2 h-8">
+            <Film className="w-3.5 h-3.5 text-[#2dd4bf] shrink-0" />
+            <select
+              aria-label="Aktywna sekwencja"
+              value={project.activeSequenceId}
+              onChange={(e) => onSwitchSequence(e.target.value)}
+              className="bg-transparent text-white text-xs font-medium focus:outline-none max-w-[140px] cursor-pointer"
+            >
+              {project.sequences.map((seq) => (
+                <option key={seq.id} value={seq.id} className="bg-[#13151a] text-white">
+                  {seq.name} ({seq.aspectRatio})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setNewSeqName(`Sekwencja ${project.sequences.length + 1}`);
+              setNewSeqAspect(aspectMode);
+              setIsNewSeqOpen(true);
+            }}
+            className="h-8 px-2.5 rounded-lg bg-[#1a1d24] hover:bg-[#222630] border border-white/[0.08] text-zinc-200 flex items-center gap-1 cursor-pointer whitespace-nowrap"
+          >
+            <Plus className="w-3.5 h-3.5 text-[#2dd4bf]" />
+            <span>Nowa</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onDuplicateSequenceAsReels();
+              toast.showSuccess('Utworzono pionową sekwencję Reels 9:16.');
+            }}
+            className="hidden sm:flex h-8 px-2.5 rounded-lg bg-[#1a1d24] hover:bg-[#222630] border border-white/[0.08] text-zinc-200 items-center gap-1 cursor-pointer whitespace-nowrap"
+          >
+            <Smartphone className="w-3.5 h-3.5 text-[#2dd4bf]" />
+            <span>9:16 Reflow</span>
+          </button>
+
+          <div className="h-4 w-px bg-white/10 hidden sm:block mx-0.5" />
+
+          <button
+            type="button"
+            onClick={handleSplitAtPlayhead}
+            disabled={!activeItem}
+            className="h-8 px-2.5 rounded-lg bg-[#1a1d24] hover:bg-[#14b8a6] hover:text-[#090a0d] border border-white/[0.08] text-zinc-100 font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-40 whitespace-nowrap transition-colors"
+            title="Rozetnij ujęcie (B)"
+          >
+            <Scissors className="w-3.5 h-3.5" />
+            <span>Rozetnij</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (!selectedItem) return;
+              onDuplicateTimelineItem(selectedItem.id);
+              toast.showSuccess('Zduplikowano zaznaczone ujęcie.');
+            }}
+            disabled={!selectedItem}
+            className="h-8 px-2.5 rounded-lg bg-[#1a1d24] hover:bg-[#222630] border border-white/[0.08] text-zinc-200 flex items-center gap-1 cursor-pointer disabled:opacity-40 whitespace-nowrap"
+          >
+            <Copy className="w-3.5 h-3.5 text-[#2dd4bf]" />
+            <span className="hidden sm:inline">Klonuj</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (!selectedItem) return;
+              const nextRot = (((selectedItem.rotation || 0) + 90) % 360) as 0 | 90 | 180 | 270;
+              onUpdateTimelineItem(selectedItem.id, { rotation: nextRot });
+            }}
+            disabled={!selectedItem}
+            className="hidden sm:flex h-8 px-2.5 rounded-lg bg-[#1a1d24] hover:bg-[#222630] border border-white/[0.08] text-zinc-200 items-center gap-1 cursor-pointer disabled:opacity-40 whitespace-nowrap"
+          >
+            <RotateCw className="w-3.5 h-3.5 text-[#2dd4bf]" />
+            <span>Obróć</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (!selectedItem) return;
+              onDeleteTimelineItem(selectedItem.id);
+              toast.showInfo('Usunięto ujęcie z osi.');
+            }}
+            disabled={!selectedItem}
+            aria-label="Usuń zaznaczone ujęcie"
+            className="h-8 px-2.5 rounded-lg bg-[#1a1d24] hover:bg-rose-600 hover:text-white border border-white/[0.08] text-rose-300 flex items-center gap-1 cursor-pointer disabled:opacity-40 whitespace-nowrap transition-colors"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Usuń</span>
+          </button>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span
+            data-testid="timeline-clip-count"
+            className="text-[11px] font-mono tabular-nums text-zinc-400"
+          >
+            {sortedItems.length} ujęć · kl. #{currentFrame}
+          </span>
+          <div className="flex items-center bg-[#0b0c0f] border border-white/[0.08] rounded-lg p-0.5">
+            <button
+              type="button"
+              onClick={() => setTimelineZoom((z) => Math.max(50, z - 25))}
+              aria-label="Pomniejsz oś czasu"
+              className="p-1 text-zinc-400 hover:text-white cursor-pointer"
+            >
+              <ZoomOut className="w-3.5 h-3.5" />
+            </button>
+            <span className="px-1.5 text-[11px] font-mono tabular-nums text-zinc-200">
+              {timelineZoom}%
+            </span>
+            <button
+              type="button"
+              onClick={() => setTimelineZoom((z) => Math.min(250, z + 25))}
+              aria-label="Powiększ oś czasu"
+              className="p-1 text-zinc-400 hover:text-white cursor-pointer"
+            >
+              <ZoomIn className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Horizontally Scrollable Multi-Track Area */}
+      <div className="w-full overflow-x-auto overflow-y-hidden custom-scrollbar pb-1 space-y-1.5 select-none">
+        {/* Scaled Time Ruler with smooth mouse & touch scrubbing */}
+        {totalDuration > 0 && (
+          <div
+            role="slider"
+            tabIndex={0}
+            aria-label="Kursor czasu na osi montażu"
+            aria-valuemin={0}
+            aria-valuemax={Number(totalDuration.toFixed(2))}
+            aria-valuenow={Number(currentTime.toFixed(2))}
+            style={{ width: `${timelineZoom}%`, minWidth: `${trackMinWidthPx}px` }}
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture?.(e.pointerId);
+              setIsScrubbingRuler(true);
+              handleTrackPointerSeek(e.clientX, e.currentTarget.getBoundingClientRect());
+            }}
+            onPointerMove={(e) => {
+              if (!isScrubbingRuler) return;
+              handleTrackPointerSeek(e.clientX, e.currentTarget.getBoundingClientRect());
+            }}
+            onPointerUp={(e) => {
+              if (isScrubbingRuler) {
+                e.currentTarget.releasePointerCapture?.(e.pointerId);
+                setIsScrubbingRuler(false);
+              }
+            }}
+            onPointerCancel={() => setIsScrubbingRuler(false)}
+            className="relative h-6 bg-[#0b0c0f] rounded-md border border-white/[0.06] cursor-ew-resize overflow-hidden touch-none"
+          >
+            {timeRulerTicks.map((t) => (
+              <div
+                key={t}
+                style={{ left: `${(t / totalDuration) * 100}%` }}
+                className="absolute top-0 bottom-0 flex flex-col justify-between pointer-events-none"
+              >
+                <span className="text-[9px] font-mono tabular-nums text-zinc-400 pl-1 pt-0.5 leading-none">
+                  {formatTimeSimple(t)}
+                </span>
+                <span className="w-px h-1.5 bg-zinc-600" />
+              </div>
+            ))}
+            <div
+              className="absolute top-0 bottom-0 w-0.5 bg-[#2dd4bf] pointer-events-none"
+              style={{ left: `${(currentTime / totalDuration) * 100}%` }}
+            >
+              <span className="block w-2.5 h-2 -ml-[4px] bg-[#2dd4bf] rounded-b-sm" />
+            </div>
+          </div>
+        )}
+
+        {/* TRACK 1: VIDEO & PHOTOS */}
+        <div
+          data-testid="video-timeline-track"
+          style={{ width: `${timelineZoom}%`, minWidth: `${trackMinWidthPx}px` }}
+          onClick={(e) => handleTrackPointerSeek(e.clientX, e.currentTarget.getBoundingClientRect())}
+          onTouchStart={(e) => {
+            if (e.touches[0]) {
+              handleTrackPointerSeek(e.touches[0].clientX, e.currentTarget.getBoundingClientRect());
+            }
+          }}
+          onTouchMove={(e) => {
+            if (e.touches[0]) {
+              handleTrackPointerSeek(e.touches[0].clientX, e.currentTarget.getBoundingClientRect());
+            }
+          }}
+          className="relative h-16 sm:h-[74px] bg-[#0b0c0f] rounded-xl border border-white/[0.08] overflow-hidden flex cursor-pointer touch-none"
+        >
+          {sortedItems.length === 0 ? (
+            <div className="w-full h-full flex items-center justify-center text-xs text-zinc-500">
+              Brak ujęć na osi czasu — dodaj pliki z panelu Zasoby lub Biblioteki Mediów
+            </div>
+          ) : (
+            sortedItems.map((item, idx) => {
+              const clip = clipMap.get(item.clipId);
+              const widthPct =
+                totalDuration > 0 ? (item.duration / totalDuration) * 100 : 100 / sortedItems.length;
+              const isSelected = item.id === selectedItemId;
+
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  draggable
+                  onDragStart={(e) => {
+                    e.stopPropagation();
+                    setDraggedIdx(idx);
+                    e.dataTransfer.setData('text/plain', String(idx));
+                  }}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    if (dragOverIdx !== idx) setDragOverIdx(idx);
+                  }}
+                  onDragLeave={() => setDragOverIdx(null)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const from = Number(e.dataTransfer.getData('text/plain'));
+                    setDraggedIdx(null);
+                    setDragOverIdx(null);
+                    if (!Number.isNaN(from) && from !== idx) {
+                      onMoveTimelineItemOrder(from, idx);
+                      toast.showSuccess(`Przeniesiono ujęcie na pozycję #${idx + 1}.`);
+                    }
+                  }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSelectedItemId(item.id);
+                    handleSeek(item.timelineStart);
+                  }}
+                  style={{ width: `${widthPct}%`, minWidth: '58px' }}
+                  className={`h-full shrink-0 text-left relative border-r border-black/60 p-1.5 flex flex-col justify-between overflow-hidden cursor-grab active:cursor-grabbing transition-colors ${
+                    draggedIdx === idx ? 'opacity-40' : ''
+                  } ${
+                    dragOverIdx === idx ? 'ring-2 ring-inset ring-amber-400' : ''
+                  } ${
+                    isSelected
+                      ? 'bg-[#1a1d24] ring-2 ring-inset ring-[#14b8a6] z-10'
+                      : 'bg-[#161920] hover:bg-[#1e222b]'
+                  }`}
+                >
+                  {clip?.thumbnailUrl && (
+                    <div
+                      className="absolute inset-0 bg-cover bg-center opacity-35 pointer-events-none"
+                      style={{ backgroundImage: `url(${clip.thumbnailUrl})` }}
+                    />
+                  )}
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/60 pointer-events-none" />
+
+                  <div className="relative z-10 flex items-center justify-between gap-1 text-[10px] font-mono tabular-nums">
+                    <span className="text-zinc-200 font-semibold flex items-center gap-1">
+                      <span>#{idx + 1}</span>
+                      {(item.transitionIn !== 'cut' || item.titleCard?.enabled || item.outroCard?.enabled) && (
+                        <span
+                          className="w-1.5 h-1.5 rounded-full bg-[#2dd4bf]"
+                          title={`Przejście: ${item.transitionIn}`}
+                        />
+                      )}
+                    </span>
+                    <span className="text-[#2dd4bf] font-semibold">{item.duration.toFixed(1)}s</span>
+                  </div>
+
+                  <p className="relative z-10 text-[11px] font-medium text-white truncate">
+                    {clip?.name || 'Ujęcie'}
+                  </p>
+                </button>
+              );
+            })
+          )}
+
+          {totalDuration > 0 && (
+            <div
+              className="absolute top-0 bottom-0 w-0.5 bg-[#2dd4bf] pointer-events-none z-20"
+              style={{ left: `${(currentTime / totalDuration) * 100}%` }}
+            />
+          )}
+        </div>
+
+        {/* TRACK 2: AUDIO & VOICEOVER */}
+        <div
+          style={{ width: `${timelineZoom}%`, minWidth: `${trackMinWidthPx}px` }}
+          className="h-9 bg-[#0b0c0f] rounded-lg border border-white/[0.06] px-2 flex items-center justify-between gap-2 relative overflow-hidden"
+        >
+          <div className="flex items-center gap-2 text-[11px] text-zinc-400 shrink-0 z-10">
+            <Music className="w-3.5 h-3.5 text-emerald-400" />
+            <span className="font-medium text-zinc-300">Audio ({project.audioTracks.length})</span>
+          </div>
+
+          {project.audioTracks.length === 0 ? (
+            <button
+              type="button"
+              onClick={onOpenAudioStudio}
+              className="text-[11px] text-zinc-400 hover:text-[#2dd4bf] cursor-pointer truncate"
+            >
+              Dodaj podkład muzyczny lub nagraj lektora
+            </button>
+          ) : (
+            <div className="flex-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+              {project.audioTracks.map((track) => (
+                <div
+                  key={track.id}
+                  className="px-2 py-0.5 rounded-md bg-emerald-950/60 border border-emerald-500/40 text-emerald-200 text-[11px] flex items-center gap-1.5 shrink-0"
+                >
+                  {track.trackType === 'voiceover' ? (
+                    <Mic className="w-3 h-3 text-amber-400 shrink-0" />
+                  ) : (
+                    <Music className="w-3 h-3 text-emerald-400 shrink-0" />
+                  )}
+                  <span className="hidden sm:inline-flex items-end gap-[1.5px] h-2.5 shrink-0 opacity-80" aria-hidden="true">
+                    <span className="w-[2px] h-1.5 bg-emerald-400 rounded-full" />
+                    <span className="w-[2px] h-2.5 bg-emerald-300 rounded-full" />
+                    <span className="w-[2px] h-1 bg-emerald-400 rounded-full" />
+                    <span className="w-[2px] h-2 bg-emerald-300 rounded-full" />
+                  </span>
+                  <span className="max-w-[110px] sm:max-w-[140px] truncate">{track.name}</span>
+                  <span className="hidden sm:inline font-mono text-[10px] text-emerald-300/80 tabular-nums">
+                    {track.duration.toFixed(0)}s
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onUpdateAudioTrack(track.id, { muted: !track.muted })}
+                    aria-label={track.muted ? `Odcisz ${track.name}` : `Wycisz ${track.name}`}
+                    className="p-0.5 hover:text-white cursor-pointer"
+                  >
+                    {track.muted ? (
+                      <VolumeX className="w-3 h-3 text-rose-400" />
+                    ) : (
+                      <Volume2 className="w-3 h-3 text-emerald-300" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onRemoveAudioTrack(track.id)}
+                    aria-label={`Usuń ścieżkę ${track.name}`}
+                    className="p-0.5 text-rose-300 hover:text-rose-200 cursor-pointer"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={onOpenAudioStudio}
+            className="text-[11px] font-semibold text-[#2dd4bf] hover:text-white cursor-pointer shrink-0 whitespace-nowrap"
+          >
+            + Audio
+          </button>
+        </div>
+
+        {/* TRACK 3: SUBTITLES */}
+        <div
+          style={{ width: `${timelineZoom}%`, minWidth: `${trackMinWidthPx}px` }}
+          className="h-8 bg-[#0b0c0f] rounded-lg border border-white/[0.06] px-2 flex items-center justify-between gap-2 relative overflow-hidden"
+        >
+          <div className="flex items-center gap-2 text-[11px] text-zinc-400 shrink-0">
+            <Type className="w-3.5 h-3.5 text-[#2dd4bf]" />
+            <span className="font-medium text-zinc-300">Napisy ({project.textLayers.length})</span>
+          </div>
+
+          {project.textLayers.length === 0 ? (
+            <button
+              type="button"
+              onClick={onOpenSubtitles}
+              className="text-[11px] text-zinc-400 hover:text-[#2dd4bf] cursor-pointer truncate"
+            >
+              Dodaj napisy lub zaimportuj plik SRT
+            </button>
+          ) : (
+            <div className="flex-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+              {project.textLayers.map((tl) => (
+                <button
+                  key={tl.id}
+                  type="button"
+                  onClick={() => {
+                    handleSeek(tl.timelineStart);
+                    onOpenSubtitles();
+                  }}
+                  className="px-2 py-0.5 rounded bg-[#14b8a6]/15 border border-[#14b8a6]/40 text-[#2dd4bf] text-[10px] max-w-[180px] truncate cursor-pointer hover:bg-[#14b8a6]/25"
+                >
+                  {tl.text}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={onOpenSubtitles}
+            className="text-[11px] font-semibold text-[#2dd4bf] hover:text-white cursor-pointer shrink-0 whitespace-nowrap"
+          >
+            Edytuj
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="h-full w-full flex flex-col overflow-hidden bg-[#0b0c0f] p-1.5 sm:p-2 gap-1.5 sm:gap-2">
+      {/* TOP AREA: Desktop 3-Column / Mobile Sticky Player */}
+      <div className="flex-1 min-h-0 flex flex-col md:flex-row gap-2 overflow-hidden">
+        <div className="hidden md:block w-[270px] lg:w-[310px] shrink-0 h-full overflow-hidden">
+          {resourceNode}
+        </div>
+
+        {/* Center Monitor */}
+        <div
+          ref={playerBoxRef}
+          className={`flex-1 min-w-0 min-h-[210px] md:min-h-0 bg-[#13151a] border border-white/[0.08] rounded-xl flex flex-col overflow-hidden ${
+            isFullscreen ? 'fixed inset-0 z-[70] rounded-none border-none bg-black' : ''
+          }`}
+        >
+          {/* Compact Monitor Top Strip */}
+          <div className="h-8 px-3 border-b border-white/[0.08] flex items-center justify-between text-xs shrink-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="font-medium text-zinc-200 truncate">
+                {activeClip ? activeClip.name : 'Podgląd montażu'}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1 shrink-0">
+              {(['16:9', '9:16', '1:1'] as AspectRatioMode[]).map((ratio) => (
+                <button
+                  key={ratio}
+                  type="button"
+                  onClick={() => onChangeAspectRatio(ratio)}
+                  className={`px-1.5 py-0.5 rounded font-mono text-[11px] cursor-pointer transition-colors ${
+                    aspectMode === ratio
+                      ? 'bg-[#14b8a6] text-[#090a0d] font-bold'
+                      : 'text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  {ratio}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Preview Stage */}
+          <div className="flex-1 min-h-0 w-full bg-[#07080a] flex items-center justify-center p-2 sm:p-3 overflow-hidden relative">
+            <div
+              data-testid="preview-canvas-stage"
+              className={`relative max-h-full max-w-full bg-black overflow-hidden rounded-lg border border-white/10 shadow-2xl flex items-center justify-center ${
+                aspectMode === '9:16'
+                  ? 'aspect-[9/16] h-full'
+                  : aspectMode === '1:1'
+                  ? 'aspect-square h-full'
+                  : aspectMode === '4:3'
+                  ? 'aspect-[4/3] h-full'
+                  : 'aspect-video w-full'
+              }`}
+            >
+              {/* Optional Blurred Background when fitMode === 'blur' */}
+              {activeItem?.fitMode === 'blur' && activeSourceUrl && (
+                <img
+                  src={activeClip?.thumbnailUrl || activeSourceUrl}
+                  alt=""
+                  aria-hidden="true"
+                  referrerPolicy="no-referrer"
+                  className="absolute inset-0 w-full h-full object-cover blur-2xl opacity-45 scale-[1.15] pointer-events-none"
+                />
+              )}
+
+              <video
+                ref={videoRef}
+                playsInline
+                style={{
+                  filter: combinedFilterCss,
+                  transform: `scale(${activeItem?.scale || 1}) rotate(${activeItem?.rotation || 0}deg)`
+                }}
+                className={`relative z-10 w-full h-full pointer-events-none ${
+                  activeClip?.type === 'video' ? 'block' : 'hidden'
+                } ${activeItem?.fitMode === 'fill' ? 'object-cover' : 'object-contain'}`}
+              />
+
+              {activeClip?.type === 'image' && activeSourceUrl && (
+                <img
+                  src={activeSourceUrl}
+                  alt={activeClip.name}
+                  referrerPolicy="no-referrer"
+                  style={{
+                    filter: combinedFilterCss,
+                    transform: `scale(${
+                      (activeItem?.scale || 1) *
+                      (activeItem
+                        ? 1 +
+                          Math.min(
+                            1,
+                            Math.max(0, currentTime - activeItem.timelineStart) /
+                              Math.max(0.1, activeItem.duration)
+                          ) *
+                            0.045
+                        : 1)
+                    }) rotate(${activeItem?.rotation || 0}deg)`
+                  }}
+                  className={`relative z-10 w-full h-full pointer-events-none ${
+                    activeItem?.fitMode === 'fill' ? 'object-cover' : 'object-contain'
+                  }`}
+                />
+              )}
+
+              {!activeClip && (
+                <div className="relative z-10 text-center px-5 space-y-3">
+                  <p className="text-sm font-semibold text-zinc-200">Oś czasu jest pusta</p>
+                  <button
+                    type="button"
+                    onClick={onNavigateMedia}
+                    className="px-4 py-2 rounded-xl bg-[#14b8a6] hover:bg-[#2dd4bf] text-[#090a0d] text-xs font-bold cursor-pointer"
+                  >
+                    Dodaj materiały
+                  </button>
+                </div>
+              )}
+
+              {/* Vignette */}
+              {project.settings.colorGrade.vignette > 0 && (
+                <div
+                  className="absolute inset-0 z-20 pointer-events-none"
+                  style={{
+                    background: `radial-gradient(circle, transparent ${Math.max(
+                      25,
+                      95 - project.settings.colorGrade.vignette * 0.65
+                    )}%, rgba(0,0,0,${(project.settings.colorGrade.vignette / 100) * 0.8}) 100%)`
+                  }}
+                />
+              )}
+
+              {/* Transition Overlay */}
+              {transitionVisual.overlayColor && (
+                <div
+                  className="absolute inset-0 z-20 pointer-events-none"
+                  style={{ background: transitionVisual.overlayColor }}
+                />
+              )}
+
+              {/* Letterbox Bars */}
+              {project.settings.letterbox !== 'none' && (
+                <>
+                  <div
+                    className="absolute top-0 inset-x-0 bg-black z-20 pointer-events-none"
+                    style={{ height: project.settings.letterbox === '2.39:1' ? '12%' : '6%' }}
+                  />
+                  <div
+                    className="absolute bottom-0 inset-x-0 bg-black z-20 pointer-events-none"
+                    style={{ height: project.settings.letterbox === '2.39:1' ? '12%' : '6%' }}
+                  />
+                </>
+              )}
+
+              {/* Title Card */}
+              {activeTitleCard && (
+                <div
+                  className="absolute inset-0 z-30 flex flex-col items-center justify-center p-6 text-center pointer-events-none"
+                  style={{ backgroundColor: activeTitleCard.backgroundColor || 'rgba(11,12,15,0.42)' }}
+                >
+                  <h3 className="text-lg sm:text-2xl font-bold tracking-wide text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]">
+                    {activeTitleCard.text}
+                  </h3>
+                  {activeTitleCard.subtitle && (
+                    <p className="text-xs sm:text-sm text-[#2dd4bf] font-medium mt-1 drop-shadow-[0_1px_6px_rgba(0,0,0,0.9)]">
+                      {activeTitleCard.subtitle}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {/* Outro Card */}
+              {activeOutroCard && (
+                <div
+                  className="absolute inset-0 z-30 flex flex-col items-center justify-center p-6 text-center pointer-events-none"
+                  style={{ backgroundColor: activeOutroCard.backgroundColor || 'rgba(11,12,15,0.68)' }}
+                >
+                  <h3 className="text-lg sm:text-2xl font-bold tracking-wide text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]">
+                    {activeOutroCard.text}
+                  </h3>
+                  {activeOutroCard.subtitle && (
+                    <p className="text-xs sm:text-sm text-[#2dd4bf] font-medium mt-1 drop-shadow-[0_1px_6px_rgba(0,0,0,0.9)]">
+                      {activeOutroCard.subtitle}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {/* Live Subtitles */}
+              {activeSubs.map((sub) => (
+                <div
+                  key={sub.id}
+                  style={{ top: `${Math.max(10, Math.min(90, sub.positionY * 100))}%` }}
+                  className="absolute inset-x-4 -translate-y-1/2 z-30 text-center pointer-events-none"
+                >
+                  <span
+                    style={{
+                      color: sub.color,
+                      backgroundColor: sub.backgroundColor
+                    }}
+                    className={`inline-block px-3 py-1 rounded-lg text-xs sm:text-sm font-semibold leading-snug ${
+                      sub.style === 'karaoke' ? 'border border-[#2dd4bf]/60' : ''
+                    }`}
+                  >
+                    {sub.text}
+                  </span>
+                </div>
+              ))}
+
+              {/* Watermark Preview */}
+              {project.settings.watermarkText?.trim() && (
+                <div className="absolute top-3 right-3.5 z-30 pointer-events-none text-[11px] font-semibold text-white/55 drop-shadow">
+                  {project.settings.watermarkText.trim()}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Transport Bar */}
+          <div className="px-2.5 py-2 border-t border-white/[0.08] bg-[#13151a] flex flex-wrap items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleStop}
+                aria-label="Zatrzymaj i wróć na początek"
+                className="w-8 h-8 rounded-lg bg-[#1a1d24] hover:bg-[#222630] text-zinc-300 hover:text-white flex items-center justify-center cursor-pointer"
+              >
+                <Square className="w-3.5 h-3.5 fill-current" />
+              </button>
+
+              <button
+                type="button"
+                onClick={handlePlayToggle}
+                disabled={totalDuration === 0}
+                aria-label={isPlaying ? 'Pauza' : 'Odtwórz'}
+                className="h-8 px-3.5 rounded-lg bg-[#14b8a6] hover:bg-[#2dd4bf] text-[#090a0d] text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-40 whitespace-nowrap"
+              >
+                {isPlaying ? (
+                  <>
+                    <Pause className="w-3.5 h-3.5 fill-current" />
+                    <span>Pauza</span>
+                  </>
+                ) : (
+                  <>
+                    <Play className="w-3.5 h-3.5 fill-current" />
+                    <span>Odtwórz</span>
+                  </>
+                )}
+              </button>
+
+              <span
+                data-testid="player-timecode"
+                className="font-mono text-xs tabular-nums text-zinc-200 px-2"
+              >
+                <span className="text-[#2dd4bf] font-semibold">{formatTimePrecise(currentTime)}</span>
+                <span className="text-zinc-500 mx-1">/</span>
+                <span className="text-zinc-400">{formatTimePrecise(totalDuration)}</span>
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setIsColorDrawerOpen((p) => !p)}
+                className={`h-8 px-2.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                  isColorDrawerOpen
+                    ? 'bg-[#14b8a6]/15 border-[#14b8a6] text-[#2dd4bf]'
+                    : 'bg-[#1a1d24] border-white/[0.08] text-zinc-200 hover:text-white'
+                }`}
+              >
+                <Palette className="w-3.5 h-3.5" />
+                <span>Kolory</span>
+              </button>
+
+              <div className="hidden sm:flex items-center gap-1.5 bg-[#1a1d24] border border-white/[0.08] rounded-lg px-2 h-8">
+                <button
+                  type="button"
+                  onClick={() => setIsMuted((m) => !m)}
+                  aria-label={isMuted ? 'Odcisz podgląd' : 'Wycisz podgląd'}
+                  className="text-zinc-300 hover:text-white cursor-pointer"
+                >
+                  {isMuted ? (
+                    <VolumeX className="w-3.5 h-3.5 text-rose-400" />
+                  ) : (
+                    <Volume2 className="w-3.5 h-3.5 text-[#2dd4bf]" />
+                  )}
+                </button>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={isMuted ? 0 : volume}
+                  aria-label="Głośność główna"
+                  onChange={(e) => {
+                    setVolume(parseFloat(e.target.value));
+                    if (isMuted) setIsMuted(false);
+                  }}
+                  className="w-16 accent-[#14b8a6] cursor-pointer"
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={toggleFullscreen}
+                aria-label={isFullscreen ? 'Zamknij pełny ekran' : 'Pełny ekran'}
+                className="w-8 h-8 rounded-lg bg-[#1a1d24] hover:bg-[#222630] border border-white/[0.08] text-zinc-300 hover:text-white flex items-center justify-center cursor-pointer"
+              >
+                {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Desktop Right Inspector */}
+        <div className="hidden md:block w-[270px] lg:w-[310px] shrink-0 h-full overflow-hidden">
+          {inspectorNode}
+        </div>
+      </div>
+
+      {/* Collapsible Color Grading Drawer */}
+      {isColorDrawerOpen && (
+        <div className="bg-[#13151a] border border-white/[0.08] rounded-xl p-3 space-y-3 shrink-0 animate-fade-in">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-white">Korekcja barwna projektu</span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onSelectColorPreset('none')}
+                className="text-xs text-zinc-400 hover:text-white cursor-pointer"
+              >
+                Resetuj
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsColorDrawerOpen(false)}
+                aria-label="Zamknij korekcję kolorów"
+                className="p-1 text-zinc-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 text-xs">
+            {(
+              [
+                { key: 'brightness', label: 'Jasność', min: 70, max: 135, suffix: '%' },
+                { key: 'contrast', label: 'Kontrast', min: 70, max: 150, suffix: '%' },
+                { key: 'saturation', label: 'Nasycenie', min: 0, max: 180, suffix: '%' },
+                { key: 'warmth', label: 'Temperatura', min: -40, max: 40, suffix: '' },
+                { key: 'vignette', label: 'Winieta', min: 0, max: 90, suffix: '%' }
+              ] as const
+            ).map((ctrl) => (
+              <div key={ctrl.key} className="space-y-1">
+                <div className="flex justify-between text-[11px]">
+                  <span className="text-zinc-300">{ctrl.label}</span>
+                  <span className="font-mono tabular-nums text-[#2dd4bf]">
+                    {project.settings.colorGrade[ctrl.key]}
+                    {ctrl.suffix}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={ctrl.min}
+                  max={ctrl.max}
+                  value={project.settings.colorGrade[ctrl.key]}
+                  aria-label={ctrl.label}
+                  onChange={(e) =>
+                    onUpdateColorGrade({ [ctrl.key]: parseInt(e.target.value, 10) })
+                  }
+                  className="w-full accent-[#14b8a6] cursor-pointer"
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* MOBILE TABBED WORKSPACE DOCK (< md) */}
+      <div className="md:hidden flex flex-col gap-1.5 shrink-0 max-h-[45dvh]">
+        <div className="grid grid-cols-3 gap-1 bg-[#13151a] p-1 rounded-xl border border-white/[0.08] shrink-0">
+          {(
+            [
+              { id: 'timeline', label: 'Oś czasu', icon: Layers },
+              { id: 'inspector', label: 'Edytuj klip', icon: Sliders },
+              { id: 'resources', label: 'Zasoby i filtry', icon: Palette }
+            ] as const
+          ).map((t) => {
+            const Icon = t.icon;
+            const active = mobileDockTab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setMobileDockTab(t.id)}
+                className={`min-h-[38px] px-2 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
+                  active ? 'bg-[#14b8a6] text-[#090a0d] font-bold' : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{t.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar">
+          {mobileDockTab === 'timeline' && timelineNode}
+          {mobileDockTab === 'inspector' && <div className="h-[250px]">{inspectorNode}</div>}
+          {mobileDockTab === 'resources' && <div className="h-[250px]">{resourceNode}</div>}
+        </div>
+      </div>
+
+      {/* DESKTOP TIMELINE (md+) */}
+      <div className="hidden md:block shrink-0">{timelineNode}</div>
+
+      {/* New Sequence Modal */}
+      {isNewSeqOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Nowa sekwencja"
+          className="fixed inset-0 z-[75] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setIsNewSeqOpen(false)}
+        >
+          <div
+            className="w-full max-w-sm bg-[#13151a] border border-white/12 rounded-2xl p-5 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-bold text-white">Nowa sekwencja montażowa</h2>
+              <button
+                type="button"
+                onClick={() => setIsNewSeqOpen(false)}
+                aria-label="Zamknij"
+                className="p-1 text-zinc-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="space-y-3 text-xs">
+              <div>
+                <label htmlFor="seq-name" className="block text-zinc-400 mb-1">
+                  Nazwa sekwencji
+                </label>
+                <input
+                  id="seq-name"
+                  type="text"
+                  value={newSeqName}
+                  onChange={(e) => setNewSeqName(e.target.value)}
+                  className="w-full h-9 px-3 rounded-lg bg-[#0b0c0f] border border-white/10 text-white focus:border-[#14b8a6] focus:outline-none"
+                />
+              </div>
+              <div>
+                <span className="block text-zinc-400 mb-1">Proporcje</span>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(['16:9', '9:16', '1:1'] as AspectRatioMode[]).map((ar) => (
+                    <button
+                      key={ar}
+                      type="button"
+                      onClick={() => setNewSeqAspect(ar)}
+                      className={`py-2 rounded-lg font-mono font-semibold cursor-pointer ${
+                        newSeqAspect === ar
+                          ? 'bg-[#14b8a6] text-[#090a0d]'
+                          : 'bg-[#1a1d24] text-zinc-300'
+                      }`}
+                    >
+                      {ar}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-white/[0.08]">
+              <button
+                type="button"
+                onClick={() => setIsNewSeqOpen(false)}
+                className="px-3.5 py-2 rounded-lg bg-[#1a1d24] text-zinc-300 text-xs cursor-pointer"
+              >
+                Anuluj
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onCreateSequence(newSeqName, newSeqAspect);
+                  setIsNewSeqOpen(false);
+                  toast.showSuccess(`Utworzono sekwencję „${newSeqName}” (${newSeqAspect}).`);
+                }}
+                className="px-4 py-2 rounded-lg bg-[#14b8a6] hover:bg-[#2dd4bf] text-[#090a0d] text-xs font-bold cursor-pointer"
+              >
+                Utwórz
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

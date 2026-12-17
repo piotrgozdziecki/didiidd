@@ -1,0 +1,6 @@
+{
+  "name": "Kapi-Studio",
+  "description": "Nowoczesne studio montażu wideo i zdjęć na telefon i przeglądarkę: wielościeżkowa oś czasu, gradacja barwna, napisy, miksowanie audio i eksport wideo.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

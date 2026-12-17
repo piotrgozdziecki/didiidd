@@ -1,0 +1,643 @@
+import {
+  CURRENT_PROJECT_SCHEMA_VERSION,
+  type AspectRatioMode,
+  type AudioTrackItem,
+  type ColorAdjustments,
+  type ColorGradePreset,
+  type MediaClip,
+  type ProjectSequence,
+  type ProjectSettings,
+  type ProjectState,
+  type TextLayer,
+  type TimelineItem,
+  type TransitionType
+} from '../types/project';
+
+export interface LiveClipHandle {
+  file?: File;
+  objectUrl?: string;
+  thumbnailUrl?: string;
+}
+
+export interface LiveAudioHandle {
+  file?: File;
+  objectUrl?: string;
+}
+
+export const DEFAULT_COLOR_ADJUSTMENTS: ColorAdjustments = {
+  brightness: 100,
+  contrast: 100,
+  saturation: 100,
+  warmth: 0,
+  vignette: 0,
+  glow: 0
+};
+
+export const COLOR_GRADE_PRESETS: Record<
+  ColorGradePreset,
+  { name: string; description: string; adjustments: ColorAdjustments }
+> = {
+  none: {
+    name: 'Oryginał',
+    description: 'Naturalny obraz bez korekcji barwnej',
+    adjustments: { brightness: 100, contrast: 100, saturation: 100, warmth: 0, vignette: 0, glow: 0 }
+  },
+  cinematic_warm: {
+    name: 'Złota Godzina',
+    description: 'Ciepłe kinowe tony i miękki kontrast',
+    adjustments: { brightness: 103, contrast: 108, saturation: 112, warmth: 18, vignette: 20, glow: 18 }
+  },
+  teal_orange: {
+    name: 'Teal & Orange',
+    description: 'Nowoczesna filmowa gradacja barwna',
+    adjustments: { brightness: 101, contrast: 114, saturation: 122, warmth: -6, vignette: 26, glow: 10 }
+  },
+  beauty_glow: {
+    name: 'Blask Portretu',
+    description: 'Delikatne rozświetlenie i naturalna cera',
+    adjustments: { brightness: 106, contrast: 102, saturation: 108, warmth: 8, vignette: 14, glow: 38 }
+  },
+  nordic_frost: {
+    name: 'Nordic Frost',
+    description: 'Chłodny błękit i wysoka przejrzystość',
+    adjustments: { brightness: 102, contrast: 108, saturation: 90, warmth: -22, vignette: 18, glow: 10 }
+  },
+  vintage_35mm: {
+    name: 'Klasyka 35mm',
+    description: 'Analogowy kontrast taśmy filmowej',
+    adjustments: { brightness: 98, contrast: 112, saturation: 86, warmth: 16, vignette: 34, glow: 16 }
+  },
+  moody_noir: {
+    name: 'Monochrom Noir',
+    description: 'Artystyczna czerń i biel z głębokim kontrastem',
+    adjustments: { brightness: 97, contrast: 132, saturation: 0, warmth: 0, vignette: 42, glow: 0 }
+  },
+  vibrant_pop: {
+    name: 'Żywy Kontrast',
+    description: 'Soczyste kolory idealne na Reels i YouTube',
+    adjustments: { brightness: 104, contrast: 110, saturation: 136, warmth: 6, vignette: 10, glow: 14 }
+  }
+};
+
+export const DEFAULT_PROJECT_SETTINGS: ProjectSettings = {
+  aspectRatio: '16:9',
+  targetResolution: '1080p',
+  targetFps: 30,
+  fitMode: 'fit',
+  colorPreset: 'none',
+  colorGrade: { ...DEFAULT_COLOR_ADJUSTMENTS },
+  letterbox: 'none',
+  audioDucking: true,
+  duckingIntensity: 65,
+  masterVolume: 0.9,
+  watermarkText: ''
+};
+
+export function roundTime(value: number): number {
+  return Math.round(Math.max(0, value) * 1000) / 1000;
+}
+
+/**
+ * Magnetically re-sequences timeline items so there are no gaps or overlaps.
+ */
+export function resequenceTimelineItems(
+  items: TimelineItem[],
+  preserveOrder = false
+): TimelineItem[] {
+  const ordered = preserveOrder
+    ? [...items]
+    : [...items].sort((a, b) => a.timelineStart - b.timelineStart);
+  let cursor = 0;
+  return ordered.map((item) => {
+    const safeSpeed = Math.max(0.25, Math.min(4, Number(item.speed) || 1));
+    const safeDur = Math.max(0.2, Number(item.duration) || 1);
+    const updated: TimelineItem = {
+      ...item,
+      speed: safeSpeed,
+      timelineStart: roundTime(cursor),
+      duration: roundTime(safeDur)
+    };
+    cursor += safeDur;
+    return updated;
+  });
+}
+
+export function getTotalTimelineDuration(items: TimelineItem[]): number {
+  return items.reduce((max, item) => Math.max(max, item.timelineStart + item.duration), 0);
+}
+
+export function reorderTimelineItems(
+  items: TimelineItem[],
+  fromIndex: number,
+  toIndex: number
+): TimelineItem[] {
+  const sorted = [...items].sort((a, b) => a.timelineStart - b.timelineStart);
+  if (
+    fromIndex < 0 ||
+    fromIndex >= sorted.length ||
+    toIndex < 0 ||
+    toIndex >= sorted.length ||
+    fromIndex === toIndex
+  ) {
+    return sorted;
+  }
+  const [moved] = sorted.splice(fromIndex, 1);
+  sorted.splice(toIndex, 0, moved);
+  return resequenceTimelineItems(sorted, true);
+}
+
+/**
+ * Splits a single timeline item cleanly at a timeline time (or source time),
+ * respecting playback speed and enforcing minimum 0.15s edge margins.
+ */
+export function splitTimelineItemAtTime(
+  items: TimelineItem[],
+  itemId: string,
+  timelineTimeSec: number,
+  newIdFactory: () => string = () => `ti_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
+): { items: TimelineItem[]; didSplit: boolean; newItemId?: string } {
+  const sorted = resequenceTimelineItems(items);
+  const idx = sorted.findIndex((i) => i.id === itemId);
+  if (idx === -1) return { items: sorted, didSplit: false };
+
+  const target = sorted[idx];
+  const localTime = timelineTimeSec - target.timelineStart;
+  if (localTime < 0.15 || localTime > target.duration - 0.15) {
+    return { items: sorted, didSplit: false };
+  }
+
+  const speed = target.speed || 1;
+  const sourceSplitPoint = roundTime(target.sourceStart + localTime * speed);
+  const firstDuration = roundTime(localTime);
+  const secondDuration = roundTime(target.duration - localTime);
+
+  const firstHalf: TimelineItem = {
+    ...target,
+    sourceEnd: sourceSplitPoint,
+    duration: firstDuration,
+    outroCard: undefined
+  };
+
+  const newId = newIdFactory();
+  const secondHalf: TimelineItem = {
+    ...target,
+    id: newId,
+    sourceStart: sourceSplitPoint,
+    timelineStart: roundTime(target.timelineStart + firstDuration),
+    duration: secondDuration,
+    titleCard: undefined
+  };
+
+  const next = [...sorted];
+  next.splice(idx, 1, firstHalf, secondHalf);
+  return {
+    items: resequenceTimelineItems(next, true),
+    didSplit: true,
+    newItemId: newId
+  };
+}
+
+export function syncMediaUsage(
+  mediaLibrary: MediaClip[],
+  timelineItems: TimelineItem[]
+): MediaClip[] {
+  const counts = new Map<string, number>();
+  for (const item of timelineItems) {
+    counts.set(item.clipId, (counts.get(item.clipId) || 0) + 1);
+  }
+  return mediaLibrary.map((clip) => {
+    const usageCount = counts.get(clip.id) || 0;
+    return {
+      ...clip,
+      usageCount,
+      status: usageCount > 0 ? 'used' : 'unused'
+    };
+  });
+}
+
+/**
+ * Flushes active sequence state before switching, creating, duplicating, or deleting sequences.
+ */
+export function flushActiveSequence(project: ProjectState): ProjectSequence[] {
+  const activeId = project.activeSequenceId || project.sequences[0]?.id || 'seq_master';
+  if (!project.sequences || project.sequences.length === 0) {
+    return [
+      {
+        id: activeId,
+        name: 'Master 16:9',
+        aspectRatio: project.settings.aspectRatio,
+        targetResolution: project.settings.targetResolution,
+        targetFps: project.settings.targetFps,
+        timelineItems: project.timelineItems,
+        audioTracks: project.audioTracks,
+        textLayers: project.textLayers,
+        createdAt: project.createdAt,
+        updatedAt: new Date().toISOString()
+      }
+    ];
+  }
+
+  return project.sequences.map((seq) =>
+    seq.id === activeId
+      ? {
+          ...seq,
+          aspectRatio: project.settings.aspectRatio,
+          targetResolution: project.settings.targetResolution,
+          targetFps: project.settings.targetFps,
+          timelineItems: project.timelineItems,
+          audioTracks: project.audioTracks,
+          textLayers: project.textLayers,
+          updatedAt: new Date().toISOString()
+        }
+      : seq
+  );
+}
+
+export function switchProjectSequence(project: ProjectState, targetSequenceId: string): ProjectState {
+  const flushed = flushActiveSequence(project);
+  const target = flushed.find((s) => s.id === targetSequenceId);
+  if (!target) return project;
+
+  return {
+    ...project,
+    sequences: flushed,
+    activeSequenceId: target.id,
+    timelineItems: target.timelineItems,
+    audioTracks: target.audioTracks,
+    textLayers: target.textLayers,
+    mediaLibrary: syncMediaUsage(project.mediaLibrary, target.timelineItems),
+    settings: {
+      ...project.settings,
+      aspectRatio: target.aspectRatio,
+      targetResolution: target.targetResolution,
+      targetFps: target.targetFps
+    },
+    updatedAt: new Date().toISOString()
+  };
+}
+
+/**
+ * Strips non-serializable File handles and transient blob: URLs for persistence/history snapshots,
+ * while preserving every sequence, card, color adjustment, subtitle, and setting.
+ */
+export function sanitizeProjectForStorage(project: ProjectState): ProjectState {
+  const cleanUrl = (url?: string) => (url && !url.startsWith('blob:') ? url : '');
+
+  const cleanAudio = (track: AudioTrackItem): AudioTrackItem => ({
+    ...track,
+    objectUrl: cleanUrl(track.objectUrl),
+    file: undefined
+  });
+
+  const cleanClip = (clip: MediaClip): MediaClip => ({
+    ...clip,
+    objectUrl: cleanUrl(clip.objectUrl),
+    thumbnailUrl: cleanUrl(clip.thumbnailUrl),
+    file: undefined
+  });
+
+  return {
+    ...project,
+    projectSchemaVersion: CURRENT_PROJECT_SCHEMA_VERSION,
+    settings: {
+      ...DEFAULT_PROJECT_SETTINGS,
+      ...project.settings,
+      colorGrade: {
+        ...DEFAULT_COLOR_ADJUSTMENTS,
+        ...(project.settings?.colorGrade || {})
+      }
+    },
+    mediaLibrary: (project.mediaLibrary || []).map(cleanClip),
+    timelineItems: resequenceTimelineItems(project.timelineItems || []),
+    audioTracks: (project.audioTracks || []).map(cleanAudio),
+    textLayers: (project.textLayers || []).map((t) => ({ ...t })),
+    sequences: (project.sequences || []).map((seq) => ({
+      ...seq,
+      timelineItems: resequenceTimelineItems(seq.timelineItems || []),
+      audioTracks: (seq.audioTracks || []).map(cleanAudio),
+      textLayers: (seq.textLayers || []).map((t) => ({ ...t }))
+    }))
+  };
+}
+
+/**
+ * Re-attaches live File handles and blob URLs when restoring from Undo/Redo snapshots.
+ */
+export function rehydrateMediaRefs(
+  snapshot: ProjectState,
+  liveMediaMap: Map<string, LiveClipHandle>,
+  liveAudioMap: Map<string, LiveAudioHandle>
+): ProjectState {
+  const rehydrateAudio = (track: AudioTrackItem): AudioTrackItem => {
+    const live = liveAudioMap.get(track.id);
+    if (!live) return track;
+    return {
+      ...track,
+      file: track.file || live.file,
+      objectUrl: track.objectUrl || live.objectUrl || ''
+    };
+  };
+
+  return {
+    ...snapshot,
+    mediaLibrary: (snapshot.mediaLibrary || []).map((clip) => {
+      const live = liveMediaMap.get(clip.id);
+      if (!live) return clip;
+      return {
+        ...clip,
+        file: clip.file || live.file,
+        objectUrl: clip.objectUrl || live.objectUrl || '',
+        thumbnailUrl: clip.thumbnailUrl || live.thumbnailUrl || ''
+      };
+    }),
+    audioTracks: (snapshot.audioTracks || []).map(rehydrateAudio),
+    sequences: (snapshot.sequences || []).map((seq) => ({
+      ...seq,
+      audioTracks: (seq.audioTracks || []).map(rehydrateAudio)
+    }))
+  };
+}
+
+export function migrateProjectToLatest(raw: unknown): ProjectState | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Partial<ProjectState>;
+  if (!obj.name && !Array.isArray(obj.mediaLibrary) && !Array.isArray(obj.timelineItems)) {
+    return null;
+  }
+
+  const now = new Date().toISOString();
+  const settings: ProjectSettings = {
+    ...DEFAULT_PROJECT_SETTINGS,
+    ...(obj.settings || {}),
+    colorGrade: {
+      ...DEFAULT_COLOR_ADJUSTMENTS,
+      ...(obj.settings?.colorGrade || {})
+    }
+  };
+
+  const timelineItems = resequenceTimelineItems(Array.isArray(obj.timelineItems) ? obj.timelineItems : []);
+  const mediaLibrary = syncMediaUsage(Array.isArray(obj.mediaLibrary) ? obj.mediaLibrary : [], timelineItems);
+  const audioTracks = Array.isArray(obj.audioTracks) ? obj.audioTracks : [];
+  const textLayers = Array.isArray(obj.textLayers) ? obj.textLayers : [];
+
+  const defaultSeqId = obj.activeSequenceId || `seq_master_${Date.now()}`;
+  const sequences: ProjectSequence[] =
+    Array.isArray(obj.sequences) && obj.sequences.length > 0
+      ? obj.sequences.map((s, idx) => ({
+          id: s.id || `seq_${idx}`,
+          name: s.name || `Sekwencja ${idx + 1}`,
+          aspectRatio: s.aspectRatio || settings.aspectRatio,
+          targetResolution: s.targetResolution || settings.targetResolution,
+          targetFps: s.targetFps || settings.targetFps,
+          timelineItems: resequenceTimelineItems(s.timelineItems || []),
+          audioTracks: Array.isArray(s.audioTracks) ? s.audioTracks : [],
+          textLayers: Array.isArray(s.textLayers) ? s.textLayers : [],
+          createdAt: s.createdAt || now,
+          updatedAt: s.updatedAt || now
+        }))
+      : [
+          {
+            id: defaultSeqId,
+            name: 'Master 16:9',
+            aspectRatio: settings.aspectRatio,
+            targetResolution: settings.targetResolution,
+            targetFps: settings.targetFps,
+            timelineItems,
+            audioTracks,
+            textLayers,
+            createdAt: obj.createdAt || now,
+            updatedAt: now
+          }
+        ];
+
+  return {
+    projectSchemaVersion: CURRENT_PROJECT_SCHEMA_VERSION,
+    id: obj.id || `proj_${Date.now()}`,
+    name: obj.name || 'Nowy Projekt',
+    createdAt: obj.createdAt || now,
+    updatedAt: obj.updatedAt || now,
+    settings,
+    mediaLibrary,
+    timelineItems,
+    audioTracks,
+    textLayers,
+    sequences,
+    activeSequenceId: sequences.some((s) => s.id === obj.activeSequenceId)
+      ? (obj.activeSequenceId as string)
+      : sequences[0].id
+  };
+}
+
+/**
+ * Aligns each timeline item's duration to a musical beat grid (e.g., 4 or 8 beats per cut).
+ */
+export function alignTimelineToBpm(
+  items: TimelineItem[],
+  mediaMap: Map<string, MediaClip>,
+  bpm: number,
+  beatsPerCut: number
+): TimelineItem[] {
+  const safeBpm = Math.max(60, Math.min(200, bpm));
+  const targetSec = (60 / safeBpm) * Math.max(1, beatsPerCut);
+
+  const adjusted = items.map((item) => {
+    const clip = mediaMap.get(item.clipId);
+    const maxAllowed = clip?.type === 'video' ? Math.max(0.5, clip.duration - item.sourceStart) : 60;
+    const nextDur = roundTime(Math.max(0.5, Math.min(maxAllowed, targetSec)));
+    return {
+      ...item,
+      duration: nextDur,
+      sourceEnd: roundTime(item.sourceStart + nextDur * (item.speed || 1))
+    };
+  });
+
+  return resequenceTimelineItems(adjusted);
+}
+
+export function formatTimeSimple(sec: number): string {
+  const safe = Math.max(0, Number.isFinite(sec) ? sec : 0);
+  const mins = Math.floor(safe / 60);
+  const rem = safe % 60;
+  const whole = Math.floor(rem);
+  const tenths = Math.floor((rem - whole) * 10);
+  return `${mins.toString().padStart(2, '0')}:${whole.toString().padStart(2, '0')}.${tenths}`;
+}
+
+export function formatTimePrecise(sec: number): string {
+  const safe = Math.max(0, Number.isFinite(sec) ? sec : 0);
+  const mins = Math.floor(safe / 60);
+  const whole = Math.floor(safe % 60);
+  const ms = Math.floor((safe % 1) * 100);
+  return `${mins.toString().padStart(2, '0')}:${whole.toString().padStart(2, '0')}.${ms.toString().padStart(2, '0')}`;
+}
+
+function formatSrtTimestamp(sec: number): string {
+  const safe = Math.max(0, sec);
+  const hours = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = Math.floor(safe % 60);
+  const ms = Math.floor((safe % 1) * 1000);
+  return `${hours.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secs
+    .toString()
+    .padStart(2, '0')},${ms.toString().padStart(3, '0')}`;
+}
+
+export function exportSubtitlesToSrt(layers: TextLayer[]): string {
+  const sorted = [...layers].sort((a, b) => a.timelineStart - b.timelineStart);
+  return sorted
+    .map((layer, index) => {
+      const start = formatSrtTimestamp(layer.timelineStart);
+      const end = formatSrtTimestamp(layer.timelineStart + layer.duration);
+      return `${index + 1}\n${start} --> ${end}\n${layer.text.trim()}\n`;
+    })
+    .join('\n');
+}
+
+export function parseSrtToTextLayers(srtText: string): TextLayer[] {
+  const blocks = srtText.replace(/\r/g, '').trim().split(/\n\n+/);
+  const layers: TextLayer[] = [];
+
+  const toSeconds = (ts: string): number => {
+    const m = ts.trim().match(/(\d{2}):(\d{2}):(\d{2})[,.](\d{3})/);
+    if (!m) return 0;
+    return Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) + Number(m[4]) / 1000;
+  };
+
+  blocks.forEach((block, idx) => {
+    const lines = block.split('\n').map((l) => l.trim()).filter(Boolean);
+    const timeLineIdx = lines.findIndex((l) => l.includes('-->'));
+    if (timeLineIdx === -1) return;
+    const [startRaw, endRaw] = lines[timeLineIdx].split('-->');
+    const text = lines.slice(timeLineIdx + 1).join(' ');
+    if (!text) return;
+    const start = toSeconds(startRaw);
+    const end = Math.max(start + 0.5, toSeconds(endRaw));
+    layers.push({
+      id: `srt_${Date.now()}_${idx}`,
+      text,
+      style: 'cinematic',
+      timelineStart: roundTime(start),
+      duration: roundTime(end - start),
+      positionY: 0.86,
+      fontSize: 22,
+      color: '#ffffff',
+      backgroundColor: 'rgba(11, 12, 15, 0.72)'
+    });
+  });
+
+  return layers;
+}
+
+export function computeColorFilterCss(
+  globalGrade: ColorAdjustments,
+  itemOverride?: Partial<ColorAdjustments>
+): string {
+  const b = (globalGrade.brightness + ((itemOverride?.brightness ?? 100) - 100)) / 100;
+  const c = (globalGrade.contrast + ((itemOverride?.contrast ?? 100) - 100)) / 100;
+  const s = (globalGrade.saturation + ((itemOverride?.saturation ?? 100) - 100)) / 100;
+  const w = globalGrade.warmth + (itemOverride?.warmth ?? 0);
+
+  const filters: string[] = [];
+  if (Math.abs(b - 1) > 0.01) filters.push(`brightness(${Math.max(0.2, b).toFixed(2)})`);
+  if (Math.abs(c - 1) > 0.01) filters.push(`contrast(${Math.max(0.2, c).toFixed(2)})`);
+  if (Math.abs(s - 1) > 0.01) filters.push(`saturate(${Math.max(0, s).toFixed(2)})`);
+  if (w > 1) filters.push(`sepia(${((w / 100) * 0.35).toFixed(2)})`);
+  if (w < -1) filters.push(`hue-rotate(${((w / 50) * 16).toFixed(1)}deg)`);
+
+  return filters.length > 0 ? filters.join(' ') : 'none';
+}
+
+export function computeTransitionVisual(
+  item: TimelineItem | undefined,
+  currentTime: number
+): { opacity: number; overlayColor?: string } {
+  if (!item) return { opacity: 1 };
+  const offset = Math.max(0, currentTime - item.timelineStart);
+  const remaining = Math.max(0, item.duration - offset);
+  const dur = Math.min(item.transitionDuration || 0.5, item.duration * 0.45);
+
+  let activeType: TransitionType = 'cut';
+  let progress = 0;
+
+  if (item.transitionIn !== 'cut' && offset < dur) {
+    activeType = item.transitionIn;
+    progress = 1 - offset / dur;
+  } else if (item.transitionOut !== 'cut' && remaining < dur) {
+    activeType = item.transitionOut;
+    progress = 1 - remaining / dur;
+  }
+
+  if (activeType === 'cut' || progress <= 0.01) {
+    return { opacity: 1 };
+  }
+
+  const smooth = progress * progress * (3 - 2 * progress);
+
+  if (activeType === 'dip_white') {
+    return { opacity: 1, overlayColor: `rgba(255, 255, 255, ${smooth.toFixed(3)})` };
+  }
+  if (activeType === 'light_leak') {
+    return {
+      opacity: 1,
+      overlayColor: `radial-gradient(circle at 65% 35%, rgba(251, 191, 36, ${(smooth * 0.78).toFixed(
+        3
+      )}), rgba(234, 88, 12, ${(smooth * 0.42).toFixed(3)}), transparent 75%)`
+    };
+  }
+  if (activeType === 'fade' || activeType === 'dissolve' || activeType === 'dip_black') {
+    return { opacity: 1, overlayColor: `rgba(0, 0, 0, ${smooth.toFixed(3)})` };
+  }
+
+  return { opacity: 1 };
+}
+
+export function computeTimeRulerTicks(totalDuration: number, zoomPercent: number): number[] {
+  if (totalDuration <= 0) return [];
+  const approxSteps = Math.max(4, Math.min(24, Math.round((zoomPercent / 100) * 8)));
+  const rawStep = totalDuration / approxSteps;
+  const niceSteps = [1, 2, 5, 10, 15, 30, 60, 120, 300];
+  const step = niceSteps.find((s) => s >= rawStep) || 300;
+  const ticks: number[] = [];
+  for (let t = 0; t <= totalDuration + 0.001; t += step) {
+    ticks.push(Math.round(t));
+  }
+  return ticks;
+}
+
+export function getResolutionDimensions(
+  resolution: ProjectSettings['targetResolution'],
+  aspectRatio: AspectRatioMode
+): { width: number; height: number } {
+  if (resolution === 'vertical_1080p' || aspectRatio === '9:16') {
+    if (resolution === '720p') return { width: 720, height: 1280 };
+    if (resolution === '4k') return { width: 2160, height: 3840 };
+    return { width: 1080, height: 1920 };
+  }
+  if (aspectRatio === '1:1') {
+    if (resolution === '720p') return { width: 720, height: 720 };
+    if (resolution === '4k') return { width: 2160, height: 2160 };
+    return { width: 1080, height: 1080 };
+  }
+  if (aspectRatio === '4:3') {
+    if (resolution === '720p') return { width: 960, height: 720 };
+    if (resolution === '4k') return { width: 2880, height: 2160 };
+    return { width: 1440, height: 1080 };
+  }
+  // 16:9
+  if (resolution === '720p') return { width: 1280, height: 720 };
+  if (resolution === '4k') return { width: 3840, height: 2160 };
+  return { width: 1920, height: 1080 };
+}
+
+export function slugifyFileName(name: string, fallback = 'kapi_studio'): string {
+  const ascii = name
+    .replace(/ł/g, 'l')
+    .replace(/Ł/g, 'L')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  return ascii || fallback;
+}
+
