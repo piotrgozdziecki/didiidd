@@ -161,7 +161,7 @@ export function MediaManager({
               type="button"
               onClick={() => fileInputRef.current?.click()}
               disabled={isImporting}
-              className="px-4 py-2 min-h-[42px] rounded-xl bg-[#6685FF] hover:bg-[#91A8FF] text-[#070B16] text-xs sm:text-sm font-bold flex items-center gap-2 cursor-pointer whitespace-nowrap disabled:opacity-50"
+              className="px-4 py-2 min-h-[42px] rounded-xl bg-[#D5D8DE] hover:bg-[#F2F3F5] text-[#08090B] text-xs sm:text-sm font-bold flex items-center gap-2 cursor-pointer whitespace-nowrap disabled:opacity-50"
             >
               <Plus className="w-4 h-4 stroke-[2.5]" />
               <span>{isImporting ? 'Wczytywanie...' : 'Dodaj pliki'}</span>
@@ -173,20 +173,20 @@ export function MediaManager({
                 onClick={() => setIsOverflowOpen((p) => !p)}
                 aria-expanded={isOverflowOpen}
                 aria-label="Więcej akcji biblioteki"
-                className="min-w-[42px] min-h-[42px] px-2.5 rounded-xl bg-[#1C2230] hover:bg-[#283247] border border-white/[0.08] text-zinc-300 hover:text-white flex items-center justify-center cursor-pointer"
+                className="min-w-[42px] min-h-[42px] px-2.5 rounded-xl bg-[#202328] hover:bg-[#2A2D32] border border-white/[0.08] text-zinc-300 hover:text-white flex items-center justify-center cursor-pointer"
               >
                 <MoreHorizontal className="w-4 h-4" />
               </button>
 
               {isOverflowOpen && (
-                <div className="absolute right-0 mt-2 w-56 rounded-xl bg-[#141823] border border-white/12 shadow-2xl p-1.5 z-30 space-y-1 animate-fade-in">
+                <div className="absolute right-0 mt-2 w-56 rounded-xl bg-[#15171B] border border-white/12 shadow-2xl p-1.5 z-30 space-y-1 animate-fade-in">
                   <button
                     type="button"
                     onClick={() => {
                       setIsOverflowOpen(false);
                       toggleSelectAll();
                     }}
-                    className="w-full px-3 py-2 rounded-lg text-left text-xs text-zinc-200 hover:bg-[#1C2230] cursor-pointer"
+                    className="w-full px-3 py-2 rounded-lg text-left text-xs text-zinc-200 hover:bg-[#202328] cursor-pointer"
                   >
                     {allVisibleSelected ? 'Odznacz widoczne' : 'Zaznacz wszystkie widoczne'}
                   </button>
@@ -199,7 +199,7 @@ export function MediaManager({
                       });
                       toast.showInfo('Wyczyszczono oznaczenia ulubionych.');
                     }}
-                    className="w-full px-3 py-2 rounded-lg text-left text-xs text-zinc-200 hover:bg-[#1C2230] cursor-pointer"
+                    className="w-full px-3 py-2 rounded-lg text-left text-xs text-zinc-200 hover:bg-[#202328] cursor-pointer"
                   >
                     Wyczyść gwiazdki ulubionych
                   </button>
@@ -231,12 +231,12 @@ export function MediaManager({
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Szukaj po nazwie lub tagu..."
               aria-label="Szukaj plików w bibliotece"
-              className="w-full pl-9 pr-3 h-10 rounded-xl bg-[#141823] border border-white/[0.08] text-sm text-white placeholder:text-zinc-500 focus:border-[#6685FF] focus:outline-none"
+              className="w-full pl-9 pr-3 h-10 rounded-xl bg-[#15171B] border border-white/[0.08] text-sm text-white placeholder:text-zinc-500 focus:border-[#D5D8DE] focus:outline-none"
             />
           </div>
 
           <div className="flex items-center justify-between sm:justify-end gap-2 flex-wrap">
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-[#141823] border border-white/[0.08] overflow-x-auto no-scrollbar">
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-[#15171B] border border-white/[0.08] overflow-x-auto no-scrollbar">
               {(
                 [
                   { id: 'all', label: 'Wszystkie' },
@@ -252,7 +252,7 @@ export function MediaManager({
                   onClick={() => setFilterMode(tab.id)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                     filterMode === tab.id
-                      ? 'bg-[#6685FF] text-[#070B16] font-semibold'
+                      ? 'bg-[#D5D8DE] text-[#08090B] font-semibold'
                       : 'text-zinc-400 hover:text-white'
                   }`}
                 >
@@ -261,13 +261,13 @@ export function MediaManager({
               ))}
             </div>
 
-            <div className="flex items-center bg-[#141823] border border-white/[0.08] rounded-xl p-1">
+            <div className="flex items-center bg-[#15171B] border border-white/[0.08] rounded-xl p-1">
               <button
                 type="button"
                 onClick={() => setViewMode('grid')}
                 aria-label="Widok siatki"
                 className={`p-1.5 rounded-lg cursor-pointer ${
-                  viewMode === 'grid' ? 'bg-[#1C2230] text-[#91A8FF]' : 'text-zinc-400 hover:text-white'
+                  viewMode === 'grid' ? 'bg-[#202328] text-[#F2F3F5]' : 'text-zinc-400 hover:text-white'
                 }`}
               >
                 <Grid className="w-4 h-4" />
@@ -277,7 +277,7 @@ export function MediaManager({
                 onClick={() => setViewMode('list')}
                 aria-label="Widok listy"
                 className={`p-1.5 rounded-lg cursor-pointer ${
-                  viewMode === 'list' ? 'bg-[#1C2230] text-[#91A8FF]' : 'text-zinc-400 hover:text-white'
+                  viewMode === 'list' ? 'bg-[#202328] text-[#F2F3F5]' : 'text-zinc-400 hover:text-white'
                 }`}
               >
                 <List className="w-4 h-4" />
@@ -288,7 +288,7 @@ export function MediaManager({
 
         {/* Batch Action Bar */}
         {selectedIds.length > 0 && (
-          <div className="rounded-xl bg-[#1C2230] border border-[#6685FF]/40 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 animate-fade-in">
+          <div className="rounded-xl bg-[#202328] border border-[#D5D8DE]/40 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 animate-fade-in">
             <span className="text-xs sm:text-sm font-medium text-white">
               Zaznaczono: <strong className="font-mono">{selectedIds.length}</strong>
             </span>
@@ -296,7 +296,7 @@ export function MediaManager({
               <button
                 type="button"
                 onClick={handleAddSelectedToTimeline}
-                className="px-3.5 py-1.5 rounded-lg bg-[#6685FF] hover:bg-[#91A8FF] text-[#070B16] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                className="px-3.5 py-1.5 rounded-lg bg-[#D5D8DE] hover:bg-[#F2F3F5] text-[#08090B] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
               >
                 <span>Dodaj na oś czasu</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -315,14 +315,14 @@ export function MediaManager({
 
         {/* Drag & Drop Visual Notice */}
         {isDragOver && (
-          <div className="rounded-2xl border-2 border-dashed border-[#6685FF] bg-[#6685FF]/10 py-10 text-center text-sm font-semibold text-[#91A8FF]">
+          <div className="rounded-2xl border-2 border-dashed border-[#D5D8DE] bg-[#D5D8DE]/10 py-10 text-center text-sm font-semibold text-[#F2F3F5]">
             Upuść pliki wideo, zdjęcia lub muzykę, aby dodać je do projektu
           </div>
         )}
 
         {/* Media Items */}
         {filteredClips.length === 0 ? (
-          <div className="rounded-2xl bg-[#141823] border border-white/[0.08] py-14 px-6 text-center space-y-3">
+          <div className="rounded-2xl bg-[#15171B] border border-white/[0.08] py-14 px-6 text-center space-y-3">
             <p className="text-sm font-semibold text-white">
               {safeClips.length === 0
                 ? 'Biblioteka jest pusta'
@@ -343,11 +343,11 @@ export function MediaManager({
               return (
                 <div
                   key={clip.id}
-                  className={`rounded-xl overflow-hidden bg-[#141823] border transition-colors flex flex-col ${
-                    isSelected ? 'border-[#6685FF]' : 'border-white/[0.08] hover:border-white/20'
+                  className={`rounded-xl overflow-hidden bg-[#15171B] border transition-colors flex flex-col ${
+                    isSelected ? 'border-[#D5D8DE]' : 'border-white/[0.08] hover:border-white/20'
                   }`}
                 >
-                  <div className="relative aspect-video bg-[#070B16] flex items-center justify-center overflow-hidden">
+                  <div className="relative aspect-video bg-[#08090B] flex items-center justify-center overflow-hidden">
                     <button
                       type="button"
                       onClick={() => setPreviewClip(clip)}
@@ -380,7 +380,7 @@ export function MediaManager({
                       className="absolute top-2 left-2 w-8 h-8 rounded-lg bg-black/70 text-white flex items-center justify-center cursor-pointer hover:bg-black z-10"
                     >
                       {isSelected ? (
-                        <CheckSquare className="w-4 h-4 text-[#91A8FF]" />
+                        <CheckSquare className="w-4 h-4 text-[#F2F3F5]" />
                       ) : (
                         <Square className="w-4 h-4 text-zinc-300" />
                       )}
@@ -426,7 +426,7 @@ export function MediaManager({
                       <button
                         type="button"
                         onClick={() => onAddClipsToTimeline([clip])}
-                        className="flex-1 py-1.5 px-2.5 rounded-lg bg-[#1C2230] hover:bg-[#6685FF] hover:text-[#070B16] text-zinc-200 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                        className="flex-1 py-1.5 px-2.5 rounded-lg bg-[#202328] hover:bg-[#D5D8DE] hover:text-[#08090B] text-zinc-200 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
                       >
                         + Na oś czasu
                       </button>
@@ -448,13 +448,13 @@ export function MediaManager({
             })}
           </div>
         ) : (
-          <div className="rounded-xl bg-[#141823] border border-white/[0.08] divide-y divide-white/[0.06] overflow-hidden">
+          <div className="rounded-xl bg-[#15171B] border border-white/[0.08] divide-y divide-white/[0.06] overflow-hidden">
             {filteredClips.map((clip) => {
               const isSelected = selectedIds.includes(clip.id);
               return (
                 <div
                   key={clip.id}
-                  className="px-3.5 py-2.5 flex items-center justify-between gap-3 hover:bg-[#1C2230]/60 transition-colors"
+                  className="px-3.5 py-2.5 flex items-center justify-between gap-3 hover:bg-[#202328]/60 transition-colors"
                 >
                   <div className="flex items-center gap-3 min-w-0 flex-1">
                     <button
@@ -464,12 +464,12 @@ export function MediaManager({
                       className="text-zinc-400 hover:text-white cursor-pointer shrink-0"
                     >
                       {isSelected ? (
-                        <CheckSquare className="w-4 h-4 text-[#91A8FF]" />
+                        <CheckSquare className="w-4 h-4 text-[#F2F3F5]" />
                       ) : (
                         <Square className="w-4 h-4" />
                       )}
                     </button>
-                    <div className="w-14 h-9 rounded-md bg-[#070B16] overflow-hidden shrink-0 flex items-center justify-center">
+                    <div className="w-14 h-9 rounded-md bg-[#08090B] overflow-hidden shrink-0 flex items-center justify-center">
                       {clip.thumbnailUrl ? (
                         <img
                           src={clip.thumbnailUrl}
@@ -494,7 +494,7 @@ export function MediaManager({
                     <button
                       type="button"
                       onClick={() => onAddClipsToTimeline([clip])}
-                      className="px-3 py-1.5 rounded-lg bg-[#1C2230] hover:bg-[#6685FF] hover:text-[#070B16] text-xs font-semibold text-zinc-200 transition-colors cursor-pointer whitespace-nowrap"
+                      className="px-3 py-1.5 rounded-lg bg-[#202328] hover:bg-[#D5D8DE] hover:text-[#08090B] text-xs font-semibold text-zinc-200 transition-colors cursor-pointer whitespace-nowrap"
                     >
                       + Na oś
                     </button>
@@ -538,7 +538,7 @@ export function MediaManager({
             onClick={() => setPreviewClip(null)}
           >
             <div
-              className="w-full max-w-2xl bg-[#141823] border border-white/12 rounded-2xl overflow-hidden shadow-2xl flex flex-col"
+              className="w-full max-w-2xl bg-[#15171B] border border-white/12 rounded-2xl overflow-hidden shadow-2xl flex flex-col"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="px-4 py-3 border-b border-white/[0.08] flex items-center justify-between gap-3">
@@ -573,7 +573,7 @@ export function MediaManager({
                   />
                 ) : previewClip.type === 'audio' ? (
                   <div className="w-full max-w-md py-6 space-y-4 text-center">
-                    <div className="w-14 h-14 mx-auto rounded-2xl bg-[#1C2230] border border-white/[0.08] flex items-center justify-center text-[#91A8FF]">
+                    <div className="w-14 h-14 mx-auto rounded-2xl bg-[#202328] border border-white/[0.08] flex items-center justify-center text-[#F2F3F5]">
                       <Music className="w-7 h-7" />
                     </div>
                     <audio
@@ -599,7 +599,7 @@ export function MediaManager({
                   onClick={() =>
                     onUpdateClip(previewClip.id, { isFavorite: !previewClip.isFavorite })
                   }
-                  className="px-3 py-2 rounded-xl bg-[#1C2230] hover:bg-[#283247] text-xs font-medium text-zinc-200 flex items-center gap-1.5 cursor-pointer"
+                  className="px-3 py-2 rounded-xl bg-[#202328] hover:bg-[#2A2D32] text-xs font-medium text-zinc-200 flex items-center gap-1.5 cursor-pointer"
                 >
                   <Star
                     className={`w-3.5 h-3.5 ${
@@ -615,7 +615,7 @@ export function MediaManager({
                     onAddClipsToTimeline([previewClip]);
                     setPreviewClip(null);
                   }}
-                  className="px-4 py-2 rounded-xl bg-[#6685FF] hover:bg-[#91A8FF] text-[#070B16] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-[#D5D8DE] hover:bg-[#F2F3F5] text-[#08090B] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
                   <span>Dodaj na oś czasu</span>
