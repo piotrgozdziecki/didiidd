@@ -63,6 +63,13 @@ function loadVideo(src: string): Promise<HTMLVideoElement | null> {
       window.clearTimeout(timeout);
       video.onloadeddata = null;
       video.onerror = null;
+      if (!loaded) {
+        try {
+          video.pause();
+          video.removeAttribute('src');
+          video.load();
+        } catch {}
+      }
       resolve(loaded ? video : null);
     };
     const timeout = window.setTimeout(() => finish(video.readyState >= 2), 15_000);
@@ -262,6 +269,15 @@ export async function renderProjectToVideo(
   const shouldMixAudio = activeVideoItemsWithAudio.length > 0 || activeAudioTracks.length > 0;
 
   if (shouldMixAudio && typeof AudioContext === 'undefined') {
+    videoCache.forEach((video) => {
+      try {
+        video.pause();
+        video.removeAttribute('src');
+        video.load();
+      } catch {}
+    });
+    videoCache.clear();
+    imageCache.clear();
     throw new Error('Ta przeglądarka nie obsługuje miksowania audio wymaganego przez ten projekt.');
   }
 
