@@ -110,7 +110,7 @@ export function StudioLayout({
       : 'Zapisano lokalnie';
 
   return (
-    <div className="h-[100dvh] w-full flex overflow-hidden bg-[#0b0c0f] text-[#f4f5f7]">
+    <div className="h-[100dvh] w-full flex overflow-hidden bg-[#101114] text-[#f4f5f7]">
       {/* Mobile Tools Drawer */}
       {isMobileDrawerOpen && (
         <div className="fixed inset-0 z-50 md:hidden flex animate-fade-in">
@@ -122,12 +122,12 @@ export function StudioLayout({
             role="dialog"
             aria-modal="true"
             aria-label="Narzędzia studia"
-            className="relative w-[80vw] max-w-xs h-full bg-[#13151a] border-r border-white/[0.08] flex flex-col justify-between p-4 z-10 pt-safe pb-safe"
+            className="relative w-[80vw] max-w-xs h-full bg-[#191b20] border-r border-white/[0.08] flex flex-col justify-between p-4 z-10 pt-safe pb-safe"
           >
             <div className="space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
                 <div className="flex items-center gap-2">
-                  <div className="w-7 h-7 rounded-lg bg-[#14b8a6] text-[#090a0d] flex items-center justify-center shrink-0">
+                  <div className="w-7 h-7 rounded-lg bg-[#00d6a5] text-[#07110e] flex items-center justify-center shrink-0">
                     <Scissors className="w-4 h-4 stroke-[2.4]" />
                   </div>
                   <span className="font-display font-bold text-base tracking-tight text-white">
@@ -137,7 +137,7 @@ export function StudioLayout({
                 <button
                   type="button"
                   onClick={() => setIsMobileDrawerOpen(false)}
-                  className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-zinc-400 hover:text-white bg-[#1a1d24] cursor-pointer"
+                  className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-zinc-400 hover:text-white bg-[#23262d] cursor-pointer"
                   aria-label="Zamknij panel narzędzi"
                 >
                   <X className="w-5 h-5" />
@@ -156,9 +156,9 @@ export function StudioLayout({
                         setIsMobileDrawerOpen(false);
                         tool.action();
                       }}
-                      className="w-full flex items-center gap-3 px-3 min-h-[44px] rounded-xl text-sm text-zinc-200 hover:text-white hover:bg-[#1a1d24] transition-colors cursor-pointer"
+                      className="w-full flex items-center gap-3 px-3 min-h-[44px] rounded-xl text-sm text-zinc-200 hover:text-white hover:bg-[#23262d] transition-colors cursor-pointer"
                     >
-                      <Icon className="w-4 h-4 text-[#2dd4bf] shrink-0" />
+                      <Icon className="w-4 h-4 text-[#43edc4] shrink-0" />
                       <span className="truncate">{tool.label}</span>
                     </button>
                   );
@@ -173,9 +173,9 @@ export function StudioLayout({
                   setIsMobileDrawerOpen(false);
                   onSaveNow();
                 }}
-                className="w-full flex items-center justify-center gap-2 min-h-[44px] rounded-xl bg-[#1a1d24] hover:bg-[#222630] border border-white/[0.08] text-sm font-medium text-zinc-100 cursor-pointer"
+                className="w-full flex items-center justify-center gap-2 min-h-[44px] rounded-xl bg-[#23262d] hover:bg-[#2d323a] border border-white/[0.08] text-sm font-medium text-zinc-100 cursor-pointer"
               >
-                <Save className="w-4 h-4 text-[#2dd4bf]" />
+                <Save className="w-4 h-4 text-[#43edc4]" />
                 <span>Zapisz projekt teraz</span>
               </button>
               <p className="text-center text-xs text-zinc-500">{saveLabel}</p>
@@ -187,7 +187,7 @@ export function StudioLayout({
       {/* Desktop Collapsible Navigation Rail */}
       <aside
         aria-label="Nawigacja główna"
-        className={`hidden md:flex shrink-0 h-full flex-col justify-between bg-[#13151a] border-r border-white/[0.08] transition-[width] duration-200 ${
+        className={`hidden md:flex shrink-0 h-full flex-col justify-between bg-[#191b20] border-r border-white/[0.08] transition-[width] duration-200 ${
           isSidebarCollapsed ? 'w-16' : 'w-56'
         }`}
       >
@@ -198,7 +198,7 @@ export function StudioLayout({
             className="flex items-center gap-2.5 min-w-0 cursor-pointer"
             title="Przejdź do montażu"
           >
-            <div className="w-7 h-7 rounded-lg bg-[#14b8a6] text-[#090a0d] flex items-center justify-center shrink-0">
+            <div className="w-7 h-7 rounded-lg bg-[#00d6a5] text-[#07110e] flex items-center justify-center shrink-0">
               <Scissors className="w-4 h-4 stroke-[2.4]" />
             </div>
             {!isSidebarCollapsed && (
@@ -243,12 +243,12 @@ export function StudioLayout({
                       isSidebarCollapsed ? 'justify-center px-0' : 'justify-start gap-2.5 px-3'
                     } h-10 rounded-xl text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
                       isActive
-                        ? 'bg-[#14b8a6] text-[#090a0d] font-semibold'
+                        ? 'bg-[#00d6a5] text-[#07110e] font-semibold'
                         : 'text-zinc-300 hover:text-white hover:bg-white/[0.05]'
                     }`}
                   >
                     <Icon
-                      className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#090a0d]' : 'text-zinc-400'}`}
+                      className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#07110e]' : 'text-zinc-400'}`}
                     />
                     {!isSidebarCollapsed && <span className="truncate">{item.label}</span>}
                   </button>
@@ -274,7 +274,7 @@ export function StudioLayout({
                       isSidebarCollapsed ? 'justify-center px-0' : 'justify-start gap-2.5 px-3'
                     } h-9 rounded-xl text-sm text-zinc-300 hover:text-white hover:bg-white/[0.05] transition-colors cursor-pointer whitespace-nowrap`}
                   >
-                    <Icon className="w-4 h-4 text-[#2dd4bf] shrink-0" />
+                    <Icon className="w-4 h-4 text-[#43edc4] shrink-0" />
                     {!isSidebarCollapsed && <span className="truncate">{tool.label}</span>}
                   </button>
                 );
@@ -290,9 +290,9 @@ export function StudioLayout({
             title="Zapisz projekt (Ctrl+S)"
             className={`w-full flex items-center ${
               isSidebarCollapsed ? 'justify-center px-0' : 'justify-start gap-2.5 px-3'
-            } h-9 rounded-xl text-xs font-medium text-zinc-300 hover:text-white hover:bg-[#1a1d24] transition-colors cursor-pointer`}
+            } h-9 rounded-xl text-xs font-medium text-zinc-300 hover:text-white hover:bg-[#23262d] transition-colors cursor-pointer`}
           >
-            <Save className="w-3.5 h-3.5 text-[#2dd4bf] shrink-0" />
+            <Save className="w-3.5 h-3.5 text-[#43edc4] shrink-0" />
             {!isSidebarCollapsed && <span className="truncate">{saveLabel}</span>}
           </button>
         </div>
@@ -301,13 +301,13 @@ export function StudioLayout({
       {/* Main Content Shell */}
       <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
         {/* Focused Single-Row Top Bar */}
-        <header className="h-12 shrink-0 bg-[#13151a] border-b border-white/[0.08] px-2.5 sm:px-4 flex items-center justify-between gap-2.5 z-30">
+        <header className="h-12 shrink-0 bg-[#191b20] border-b border-white/[0.08] px-2.5 sm:px-4 flex items-center justify-between gap-2.5 z-30">
           {/* Zone 1: Mobile Tools Trigger + Editable Project Name */}
           <div className="flex items-center gap-2 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => setIsMobileDrawerOpen(true)}
-              className="md:hidden min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-zinc-200 hover:text-white bg-[#1a1d24] border border-white/[0.08] cursor-pointer shrink-0"
+              className="md:hidden min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-zinc-200 hover:text-white bg-[#23262d] border border-white/[0.08] cursor-pointer shrink-0"
               aria-label="Otwórz narzędzia studia"
             >
               <Menu className="w-4 h-4" />
@@ -328,7 +328,7 @@ export function StudioLayout({
                 }}
                 aria-label="Nazwa projektu"
                 autoFocus
-                className="bg-[#0b0c0f] border border-[#14b8a6] rounded-lg px-2.5 py-1 text-sm font-medium text-white w-full max-w-[240px] focus:outline-none"
+                className="bg-[#101114] border border-[#00d6a5] rounded-lg px-2.5 py-1 text-sm font-medium text-white w-full max-w-[240px] focus:outline-none"
               />
             ) : (
               <button
@@ -347,7 +347,7 @@ export function StudioLayout({
 
           {/* Zone 2: Undo/Redo + Primary Export Action */}
           <div className="flex items-center gap-2 shrink-0">
-            <div className="flex items-center bg-[#1a1d24] border border-white/[0.08] rounded-lg p-0.5">
+            <div className="flex items-center bg-[#23262d] border border-white/[0.08] rounded-lg p-0.5">
               <button
                 type="button"
                 onClick={onUndo}
@@ -374,7 +374,7 @@ export function StudioLayout({
               <button
                 type="button"
                 onClick={() => onTabChange('export')}
-                className="hidden sm:flex items-center gap-1.5 px-3.5 h-8 rounded-lg bg-[#14b8a6] hover:bg-[#2dd4bf] text-[#090a0d] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="hidden sm:flex items-center gap-1.5 px-3.5 h-8 rounded-lg bg-[#00d6a5] hover:bg-[#43edc4] text-[#07110e] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Download className="w-3.5 h-3.5 stroke-[2.4]" />
                 <span>Eksportuj</span>
@@ -392,7 +392,7 @@ export function StudioLayout({
       {/* Mobile Bottom Navigation Bar (4 Focused Views) */}
       <nav
         aria-label="Nawigacja mobilna"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-[58px] bg-[#13151a]/95 backdrop-blur-md border-t border-white/[0.08] px-2 pb-safe grid grid-cols-4 items-center"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-[58px] bg-[#191b20]/95 backdrop-blur-md border-t border-white/[0.08] px-2 pb-safe grid grid-cols-4 items-center"
       >
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
@@ -404,7 +404,7 @@ export function StudioLayout({
               onClick={() => onTabChange(item.id)}
               aria-current={isActive ? 'page' : undefined}
               className={`flex flex-col items-center justify-center gap-1 min-h-[44px] rounded-lg transition-colors cursor-pointer ${
-                isActive ? 'text-[#2dd4bf] font-semibold' : 'text-zinc-400 hover:text-zinc-200'
+                isActive ? 'text-[#43edc4] font-semibold' : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
               <Icon className="w-4 h-4" />
