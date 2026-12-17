@@ -219,6 +219,38 @@ test('sanitizeProjectForStorage strips blob URLs while rehydrateMediaRefs restor
   const restored = rehydrateMediaRefs(sanitized, liveMedia, liveAudio);
   assert.equal(restored.mediaLibrary[0].objectUrl, 'blob:http://localhost:3000/fake-url');
   assert.equal(restored.audioTracks[0].objectUrl, 'blob:http://localhost:3000/music-1');
+
+  // Audio tracks that belong to an inactive sequence must also survive undo/redo.
+  const sequenceOnlyTrack = {
+    ...project.audioTracks[0],
+    id: 'sequence-only-audio',
+    objectUrl: ''
+  };
+  const sequenceSnapshot: ProjectState = {
+    ...sanitized,
+    audioTracks: [],
+    sequences: [{
+      id: 'seq_reels',
+      name: 'Reels',
+      aspectRatio: '9:16',
+      targetResolution: 'vertical_1080p',
+      targetFps: 60,
+      timelineItems: [],
+      audioTracks: [sequenceOnlyTrack],
+      textLayers: [],
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z'
+    }]
+  };
+  const restoredSequence = rehydrateMediaRefs(
+    sequenceSnapshot,
+    liveMedia,
+    new Map([['sequence-only-audio', { objectUrl: 'blob:http://localhost:3000/sequence-audio' }]])
+  );
+  assert.equal(
+    restoredSequence.sequences[0].audioTracks[0].objectUrl,
+    'blob:http://localhost:3000/sequence-audio'
+  );
 });
 
 test('switchProjectSequence flushes active edits before switching and restores them on return', () => {
