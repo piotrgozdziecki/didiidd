@@ -112,6 +112,18 @@ test('media blob persistence fails explicitly when IndexedDB is unavailable', as
   });
 });
 
+test('atomic project-and-media restore refuses a partial fallback without IndexedDB', async () => {
+  await withStorageMocks(async (stored) => {
+    await assert.rejects(
+      studioStorage.saveProjectWithMedia(makeProject(true), [
+        { id: 'local-video-1', blob: new Blob(['video-source']) }
+      ]),
+      /IndexedDB jest niedostępne/
+    );
+    assert.equal(stored.size, 0);
+  });
+});
+
 test('project draft reports quota errors instead of claiming a successful save', async () => {
   await withStorageMocks(async () => {
     await assert.rejects(
