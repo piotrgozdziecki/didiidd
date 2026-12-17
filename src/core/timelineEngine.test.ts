@@ -499,7 +499,7 @@ test('audio tracks retain their source link and are removed with deleted library
       aspectRatio: '16:9',
       targetResolution: '1080p',
       targetFps: 30,
-      timelineItems: [makeItem('video-item', 'video1', 0, 8)],
+      timelineItems: [makeItem('audio-item', 'audio1', 0, 12), makeItem('video-item', 'video1', 0, 8)],
       audioTracks: [linkedTrack, legacyTrack, sequenceOnlyTrack, independentVoiceover],
       textLayers: [],
       createdAt: '2026-12-17T00:00:00.000Z',
@@ -511,5 +511,6 @@ test('audio tracks retain their source link and are removed with deleted library
   assert.deepEqual(cleaned.mediaLibrary.map((clip) => clip.id), ['video1']);
   assert.deepEqual(cleaned.audioTracks.map((track) => track.id), ['voiceover-independent']);
   assert.deepEqual(cleaned.sequences[0].audioTracks.map((track) => track.id), ['voiceover-independent']);
+  assert.deepEqual(cleaned.sequences[0].timelineItems.map((item) => item.clipId), ['video1']);
   assert.equal(cleaned.timelineItems.length, 1);
 });
