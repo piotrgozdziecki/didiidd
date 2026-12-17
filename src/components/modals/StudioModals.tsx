@@ -685,7 +685,7 @@ export function AudioStudioModal({
                 onClick={startRecording}
                 className="flex flex-col items-center gap-2 cursor-pointer"
               >
-                <Mic className="w-5 h-5 text-emerald-400" />
+                <Mic className="w-5 h-5 text-[#91A8FF]" />
                 <span className="font-semibold text-white">Nagraj głos lektora</span>
                 <span className="text-[11px] text-zinc-400">Z automatycznym ściszaniem muzyki</span>
               </button>
