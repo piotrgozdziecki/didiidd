@@ -185,6 +185,9 @@ export function removeMediaClipsFromProject(
     audioTracks: project.audioTracks.filter(keepAudioTrack),
     sequences: project.sequences.map((sequence) => ({
       ...sequence,
+      timelineItems: resequenceTimelineItems(
+        sequence.timelineItems.filter((item) => !removedIds.has(item.clipId))
+      ),
       audioTracks: sequence.audioTracks.filter(keepAudioTrack)
     }))
   };
