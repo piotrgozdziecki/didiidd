@@ -33,7 +33,7 @@ interface StudioLayoutProps {
   onTabChange: (tab: StudioTab) => void;
   projectName: string;
   onProjectNameChange: (name: string) => void;
-  saveStatus: 'saved' | 'saving' | 'unsaved';
+  saveStatus: 'saved' | 'saving' | 'unsaved' | 'error';
   lastSavedAt: string | null;
   onSaveNow: () => void;
   canUndo: boolean;
@@ -155,6 +155,8 @@ export function StudioLayout({
   const saveLabel =
     saveStatus === 'saving'
       ? 'Zapisywanie...'
+      : saveStatus === 'error'
+      ? 'Błąd zapisu · sprawdź pamięć'
       : saveStatus === 'unsaved'
       ? 'Zapisz zmiany'
       : lastSavedAt
@@ -342,7 +344,7 @@ export function StudioLayout({
             title="Zapisz projekt (Ctrl+S)"
             className={`w-full flex items-center ${
               isSidebarCollapsed ? 'justify-center px-0' : 'justify-start gap-2.5 px-3'
-            } h-9 rounded-xl text-xs font-medium text-zinc-300 hover:text-white hover:bg-[#202328] transition-colors cursor-pointer`}
+            } h-9 rounded-xl text-xs font-medium ${saveStatus === 'error' ? 'text-rose-300 hover:text-rose-200' : 'text-zinc-300 hover:text-white'} hover:bg-[#202328] transition-colors cursor-pointer`}
           >
             <Save className="w-3.5 h-3.5 text-[#F2F3F5] shrink-0" />
             {!isSidebarCollapsed && <span className="truncate">{saveLabel}</span>}
