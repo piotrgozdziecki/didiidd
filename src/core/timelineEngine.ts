@@ -162,8 +162,12 @@ export function removeMediaClipsFromProject(
   const removedIds = new Set(clipIds);
   if (removedIds.size === 0) return project;
 
+  const allAudioTracks = [
+    ...project.audioTracks,
+    ...project.sequences.flatMap((sequence) => sequence.audioTracks)
+  ];
   const removedAudioTrackIds = new Set(
-    project.audioTracks
+    allAudioTracks
       .filter((track) => {
         const source = findAudioSourceClip(track, project.mediaLibrary);
         return source ? removedIds.has(source.id) : false;
