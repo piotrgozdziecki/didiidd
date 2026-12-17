@@ -3,6 +3,7 @@ import { AlertCircle, Cloud, Download, FolderOpen, LoaderCircle, LogIn, LogOut, 
 import type { ProjectState } from '../../types/project';
 import {
   fetchGoogleIdentity,
+  GOOGLE_OAUTH_CLIENT_ID,
   isGoogleDriveConfigured,
   listKapiDriveProjects,
   loadGoogleIdentityScript,
@@ -22,7 +23,6 @@ interface GoogleDriveModalProps {
 
 type BusyAction = 'connect' | 'save' | 'refresh' | 'load' | null;
 
-const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim() || '';
 
 function formatDate(value?: string): string {
   if (!value) return 'Data nieznana';
@@ -94,12 +94,12 @@ export function GoogleDriveModal({
   };
 
   const handleConnect = async () => {
-    if (!CLIENT_ID || !scriptReady) return;
+    if (!GOOGLE_OAUTH_CLIENT_ID || !scriptReady) return;
     setBusy('connect');
     setError('');
     setNotice('');
     try {
-      const session = await requestGoogleDriveAccessToken(CLIENT_ID);
+      const session = await requestGoogleDriveAccessToken(GOOGLE_OAUTH_CLIENT_ID);
       setAccessToken(session.accessToken);
       setTokenExpiresAt(session.expiresAt);
       let account: GoogleIdentity | null = null;
@@ -205,12 +205,12 @@ export function GoogleDriveModal({
       onClick={onClose}
     >
       <div
-        className="flex max-h-[min(88dvh,780px)] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#141823] shadow-2xl"
+        className="flex max-h-[min(88dvh,780px)] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#15171B] shadow-2xl"
         onClick={(event) => event.stopPropagation()}
       >
         <header className="flex shrink-0 items-center justify-between border-b border-white/[0.08] px-4 py-4 sm:px-5">
           <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#6685FF]/15 text-[#91A8FF]">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#D5D8DE]/15 text-[#F2F3F5]">
               <Cloud className="h-5 w-5" />
             </div>
             <div className="min-w-0">
@@ -236,7 +236,7 @@ export function GoogleDriveModal({
                 <div>
                   <h3 className="text-sm font-semibold text-white">Wymagana konfiguracja OAuth</h3>
                   <p className="mt-1 text-xs leading-relaxed text-zinc-300">
-                    Integracja jest przygotowana, ale publiczna strona nie ma jeszcze identyfikatora klienta Google. Bez niego Google nie pozwoli na logowanie.
+                    Nie udało się odczytać identyfikatora OAuth. Sprawdź konfigurację aplikacji i ponów wdrożenie.
                   </p>
                 </div>
               </div>
@@ -250,18 +250,18 @@ export function GoogleDriveModal({
                 href="https://console.cloud.google.com/apis/credentials"
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex min-h-9 items-center rounded-lg border border-white/10 bg-[#1C2230] px-3 text-xs font-semibold text-[#91A8FF] hover:bg-[#283247]"
+                className="inline-flex min-h-9 items-center rounded-lg border border-white/10 bg-[#202328] px-3 text-xs font-semibold text-[#F2F3F5] hover:bg-[#2A2D32]"
               >
                 Otwórz Google Cloud Console
               </a>
             </section>
           ) : (
             <>
-              <section className="rounded-xl border border-white/[0.08] bg-[#0B0D12] p-4">
+              <section className="rounded-xl border border-white/[0.08] bg-[#090A0C] p-4">
                 {connected ? (
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex min-w-0 items-center gap-2.5">
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#6685FF]/15 text-[#91A8FF]">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#D5D8DE]/15 text-[#F2F3F5]">
                         <ShieldCheck className="h-4 w-4" />
                       </div>
                       <div className="min-w-0">
@@ -288,7 +288,7 @@ export function GoogleDriveModal({
                       type="button"
                       onClick={handleConnect}
                       disabled={!scriptReady || isBusy}
-                      className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-[#6685FF] px-4 text-xs font-bold text-white hover:bg-[#7895FF] disabled:cursor-not-allowed disabled:opacity-50"
+                      className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-[#D5D8DE] px-4 text-xs font-bold text-[#08090B] hover:bg-[#F2F3F5] disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {busy === 'connect' ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
                       {scriptReady ? 'Zaloguj przez Google' : 'Przygotowuję logowanie…'}
@@ -300,9 +300,9 @@ export function GoogleDriveModal({
 
               {connected && (
                 <>
-                  <section className="space-y-2 rounded-xl border border-white/[0.08] bg-[#0B0D12] p-4">
+                  <section className="space-y-2 rounded-xl border border-white/[0.08] bg-[#090A0C] p-4">
                     <div className="flex items-start gap-3">
-                      <UploadCloud className="mt-0.5 h-5 w-5 shrink-0 text-[#91A8FF]" />
+                      <UploadCloud className="mt-0.5 h-5 w-5 shrink-0 text-[#F2F3F5]" />
                       <div className="min-w-0 flex-1">
                         <h3 className="text-sm font-semibold text-white">Zapisz bieżący projekt</h3>
                         <p className="mt-1 text-xs leading-relaxed text-zinc-400">
@@ -315,17 +315,17 @@ export function GoogleDriveModal({
                       type="button"
                       onClick={handleSave}
                       disabled={isBusy}
-                      className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#6685FF] px-4 text-xs font-bold text-white hover:bg-[#7895FF] disabled:cursor-not-allowed disabled:opacity-50"
+                      className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#D5D8DE] px-4 text-xs font-bold text-[#08090B] hover:bg-[#F2F3F5] disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {busy === 'save' ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <UploadCloud className="h-4 w-4" />}
                       Zapisz projekt na Dysku
                     </button>
                   </section>
 
-                  <section className="space-y-2 rounded-xl border border-white/[0.08] bg-[#0B0D12] p-4">
+                  <section className="space-y-2 rounded-xl border border-white/[0.08] bg-[#090A0C] p-4">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <FolderOpen className="h-4 w-4 text-[#91A8FF]" />
+                        <FolderOpen className="h-4 w-4 text-[#F2F3F5]" />
                         <h3 className="text-sm font-semibold text-white">Projekty Kapi-Studio</h3>
                       </div>
                       <button
@@ -352,8 +352,8 @@ export function GoogleDriveModal({
                             aria-pressed={selectedProjectId === entry.id}
                             className={`w-full rounded-lg border px-3 py-2.5 text-left transition-colors ${
                               selectedProjectId === entry.id
-                                ? 'border-[#6685FF]/70 bg-[#6685FF]/10'
-                                : 'border-white/[0.06] bg-[#141823] hover:bg-[#1C2230]'
+                                ? 'border-[#D5D8DE]/70 bg-[#D5D8DE]/10'
+                                : 'border-white/[0.06] bg-[#15171B] hover:bg-[#202328]'
                             }`}
                           >
                             <span className="block truncate text-xs font-semibold text-white">{entry.name.replace(/^Kapi-Studio — /, '')}</span>
@@ -367,7 +367,7 @@ export function GoogleDriveModal({
                       type="button"
                       onClick={handleLoad}
                       disabled={!selectedProjectId || isBusy}
-                      className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-[#6685FF]/40 bg-[#6685FF]/10 px-4 text-xs font-semibold text-[#B6C5FF] hover:bg-[#6685FF]/20 disabled:cursor-not-allowed disabled:opacity-40"
+                      className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-[#D5D8DE]/40 bg-[#D5D8DE]/10 px-4 text-xs font-semibold text-white hover:bg-[#D5D8DE]/20 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       {busy === 'load' ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
                       Wczytaj wybrany projekt
@@ -385,7 +385,7 @@ export function GoogleDriveModal({
             </div>
           )}
           {notice && (
-            <p role="status" className="rounded-lg border border-[#6685FF]/20 bg-[#6685FF]/[0.07] p-3 text-xs text-[#C7D2FF]">
+            <p role="status" className="rounded-lg border border-[#D5D8DE]/20 bg-[#D5D8DE]/[0.07] p-3 text-xs text-[#D5D8DE]">
               {notice}
             </p>
           )}

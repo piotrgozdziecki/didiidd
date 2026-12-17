@@ -126,6 +126,73 @@ export function getTotalTimelineDuration(items: TimelineItem[]): number {
   return items.reduce((max, item) => Math.max(max, item.timelineStart + item.duration), 0);
 }
 
+/** Finds the audio-library entry that owns a timeline track, including legacy projects. */
+export function findAudioSourceClip(
+  track: AudioTrackItem,
+  mediaLibrary: MediaClip[]
+): MediaClip | undefined {
+  const audioClips = mediaLibrary.filter((clip) => clip.type === 'audio');
+  if (track.mediaClipId) {
+    const linked = audioClips.find((clip) => clip.id === track.mediaClipId);
+    if (linked) return linked;
+  }
+  if (track.objectUrl) {
+    const linked = audioClips.find((clip) => clip.objectUrl === track.objectUrl);
+    if (linked) return linked;
+  }
+  if (track.file) {
+    const linked = audioClips.find((clip) => clip.file === track.file);
+    if (linked) return linked;
+  }
+  // Old file-import tracks used "au_" + the source media clip ID.
+  if (track.id.startsWith('au_')) {
+    const legacyId = track.id.slice(3);
+    const linked = audioClips.find((clip) => clip.id === legacyId);
+    if (linked) return linked;
+  }
+  const sameName = audioClips.filter((clip) => clip.name === track.name);
+  return sameName.length === 1 ? sameName[0] : undefined;
+}
+
+/** Removes deleted media and every audio lane that depends on a deleted audio asset. */
+export function removeMediaClipsFromProject(
+  project: ProjectState,
+  clipIds: string[]
+): ProjectState {
+  const removedIds = new Set(clipIds);
+  if (removedIds.size === 0) return project;
+
+  const allAudioTracks = [
+    ...project.audioTracks,
+    ...project.sequences.flatMap((sequence) => sequence.audioTracks)
+  ];
+  const removedAudioTrackIds = new Set(
+    allAudioTracks
+      .filter((track) => {
+        const source = findAudioSourceClip(track, project.mediaLibrary);
+        return source ? removedIds.has(source.id) : false;
+      })
+      .map((track) => track.id)
+  );
+
+  const keepAudioTrack = (track: AudioTrackItem) => !removedAudioTrackIds.has(track.id);
+  return {
+    ...project,
+    mediaLibrary: project.mediaLibrary.filter((clip) => !removedIds.has(clip.id)),
+    timelineItems: resequenceTimelineItems(
+      project.timelineItems.filter((item) => !removedIds.has(item.clipId))
+    ),
+    audioTracks: project.audioTracks.filter(keepAudioTrack),
+    sequences: project.sequences.map((sequence) => ({
+      ...sequence,
+      timelineItems: resequenceTimelineItems(
+        sequence.timelineItems.filter((item) => !removedIds.has(item.clipId))
+      ),
+      audioTracks: sequence.audioTracks.filter(keepAudioTrack)
+    }))
+  };
+}
+
 export function reorderTimelineItems(
   items: TimelineItem[],
   fromIndex: number,

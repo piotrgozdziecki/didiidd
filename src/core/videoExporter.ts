@@ -385,7 +385,7 @@ export async function renderProjectToVideo(
 
   const drawFrameAt = async (t: number) => {
     ctx.save();
-    ctx.fillStyle = '#090a0d';
+    ctx.fillStyle = '#090A0C';
     ctx.fillRect(0, 0, width, height);
 
     const activeItem =
@@ -506,7 +506,7 @@ export async function renderProjectToVideo(
         ctx.font = `700 ${Math.round(height * 0.058)}px "Plus Jakarta Sans", sans-serif`;
         ctx.fillText(activeItem.titleCard.text, width / 2, height * 0.48, width * 0.88);
         if (activeItem.titleCard.subtitle) {
-          ctx.fillStyle = '#2dd4bf';
+          ctx.fillStyle = '#D5D8DE';
           ctx.font = `500 ${Math.round(height * 0.026)}px "DM Sans", sans-serif`;
           ctx.fillText(activeItem.titleCard.subtitle, width / 2, height * 0.55, width * 0.88);
         }
@@ -523,7 +523,7 @@ export async function renderProjectToVideo(
         ctx.font = `700 ${Math.round(height * 0.055)}px "Plus Jakarta Sans", sans-serif`;
         ctx.fillText(activeItem.outroCard.text, width / 2, height * 0.48, width * 0.88);
         if (activeItem.outroCard.subtitle) {
-          ctx.fillStyle = '#2dd4bf';
+          ctx.fillStyle = '#D5D8DE';
           ctx.font = `500 ${Math.round(height * 0.025)}px "DM Sans", sans-serif`;
           ctx.fillText(activeItem.outroCard.subtitle, width / 2, height * 0.55, width * 0.88);
         }
@@ -556,7 +556,7 @@ export async function renderProjectToVideo(
         ctx.fill();
 
         if (sub.style === 'karaoke') {
-          ctx.strokeStyle = 'rgba(45, 212, 191, 0.65)';
+          ctx.strokeStyle = 'rgba(213, 216, 222, 0.65)';
           ctx.lineWidth = 2;
           ctx.stroke();
         }

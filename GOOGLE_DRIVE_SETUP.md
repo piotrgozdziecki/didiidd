@@ -21,18 +21,13 @@ utworzyła. Nie otrzymuje ogólnego dostępu do całego Dysku.
 4. W tym modelu używany jest popup token flow, dlatego nie trzeba dodawać redirect URI.
 5. Skopiuj **Client ID**. Nie twórz ani nie umieszczaj w aplikacji client secret.
 
-## 3. Przekaż Client ID do GitHub Pages
+## 3. Identyfikator w aplikacji
 
-W repozytorium `piotrgozdziecki/didiidd` otwórz:
+Publiczny Client ID jest skonfigurowany w kodzie Kapi-Studio jako identyfikator przeglądarkowy. Jest to normalne: Client ID trafia do publicznego JavaScriptu. Nie umieszczaj w kodzie tajnego klucza klienta.
 
-**Settings → Secrets and variables → Actions → Variables → New repository variable**
+Jeżeli w przyszłości zmienisz projekt OAuth, zaktualizuj `GOOGLE_OAUTH_CLIENT_ID` w `src/core/googleDrive.ts` i wykonaj ponowne wdrożenie. Alternatywnie możesz nadpisać go zmienną build-time `VITE_GOOGLE_CLIENT_ID`.
 
-Utwórz zmienną:
-
-- Name: `VITE_GOOGLE_CLIENT_ID`
-- Value: pełny OAuth Client ID z Google Cloud (zwykle kończy się na `.apps.googleusercontent.com`).
-
-Następny build uruchom przez push do `main` lub ręcznie z zakładki **Actions**. Workflow przekazuje zmienną do Vite podczas budowania strony.
+Przed pierwszym logowaniem sprawdź, czy w Google Cloud jest włączone Drive API, czy konto jest uprawnionym testerem (gdy ekran zgody pozostaje w trybie testowym) i czy lista **Authorized JavaScript origins** zawiera `https://piotrgozdziecki.github.io`.
 
 Do lokalnego developmentu wpisz ten sam Client ID do lokalnego pliku `.env.local` jako:
 

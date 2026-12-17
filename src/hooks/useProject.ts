@@ -13,9 +13,11 @@ import type {
 import {
   COLOR_GRADE_PRESETS,
   flushActiveSequence,
+  findAudioSourceClip,
   migrateProjectToLatest,
   rehydrateMediaRefs,
   reorderTimelineItems,
+  removeMediaClipsFromProject,
   resequenceTimelineItems,
   sanitizeProjectForStorage,
   splitTimelineItemAtTime,
@@ -102,22 +104,44 @@ export function useProject() {
             })
           );
 
-          const restoredAudio = await Promise.all(
-            migrated.audioTracks.map(async (track) => {
+          const allAudioTracks = Array.from(
+            new Map(
+              [...migrated.audioTracks, ...migrated.sequences.flatMap((sequence) => sequence.audioTracks)]
+                .map((track) => [track.id, track])
+            ).values()
+          );
+          const restoredAllAudio = await Promise.all(
+            allAudioTracks.map(async (track) => {
+              const sourceClip = findAudioSourceClip(track, restoredClips);
+              if (sourceClip?.objectUrl) {
+                return {
+                  ...track,
+                  mediaClipId: sourceClip.id,
+                  file: sourceClip.file,
+                  objectUrl: sourceClip.objectUrl
+                };
+              }
               if (track.objectUrl && urlRegistry.isAlive(track.objectUrl)) return track;
               const blob = await studioStorage.getMediaBlob(track.id);
               if (blob && blob.size > 0) {
-                const freshUrl = urlRegistry.create(blob);
-                return { ...track, objectUrl: freshUrl };
+                const file = new File([blob], track.name, { type: blob.type || 'audio/webm' });
+                const freshUrl = urlRegistry.create(file);
+                return { ...track, file, objectUrl: freshUrl };
               }
               return track;
             })
           );
+          const audioById = new Map(restoredAllAudio.map((track) => [track.id, track]));
+          const restoredAudio = migrated.audioTracks.map((track) => audioById.get(track.id) || track);
 
           const hydrated: ProjectState = {
             ...migrated,
             mediaLibrary: syncMediaUsage(restoredClips, migrated.timelineItems),
-            audioTracks: restoredAudio
+            audioTracks: restoredAudio,
+            sequences: migrated.sequences.map((sequence) => ({
+              ...sequence,
+              audioTracks: sequence.audioTracks.map((track) => audioById.get(track.id) || track)
+            }))
           };
 
           if (active) {
@@ -309,19 +333,57 @@ export function useProject() {
   const removeMediaClips = useCallback(
     (clipIds: string[]) => {
       if (clipIds.length === 0) return;
-      const set = new Set(clipIds);
-      clipIds.forEach((id) => {
-        const handle = liveMediaRef.current.get(id);
-        if (handle?.objectUrl) urlRegistry.release(handle.objectUrl);
-        liveMediaRef.current.delete(id);
-        studioStorage.deleteMediaBlob(id).catch(() => {});
-      });
+      commitState((prev) => {
+        // commitState caches live handles before running this updater, so cleanup must happen here.
+        const next = removeMediaClipsFromProject(prev, clipIds);
+        const keptUrls = new Set<string>();
+        next.mediaLibrary.forEach((clip) => {
+          if (clip.objectUrl) keptUrls.add(clip.objectUrl);
+        });
+        const allNextAudioTracks = [
+          ...next.audioTracks,
+          ...next.sequences.flatMap((sequence) => sequence.audioTracks)
+        ];
+        allNextAudioTracks.forEach((track) => {
+          if (track.objectUrl) keptUrls.add(track.objectUrl);
+        });
 
-      commitState((prev) => ({
-        ...prev,
-        mediaLibrary: prev.mediaLibrary.filter((c) => !set.has(c.id)),
-        timelineItems: resequenceTimelineItems(prev.timelineItems.filter((ti) => !set.has(ti.clipId)))
-      }));
+        const allPreviousAudioTracks = [
+          ...prev.audioTracks,
+          ...prev.sequences.flatMap((sequence) => sequence.audioTracks)
+        ];
+        const allNextAudioIds = new Set([
+          ...next.audioTracks.map((track) => track.id),
+          ...next.sequences.flatMap((sequence) => sequence.audioTracks.map((track) => track.id))
+        ]);
+        const removedAudioTracks = Array.from(
+          new Map(
+            allPreviousAudioTracks
+              .filter((track) => !allNextAudioIds.has(track.id))
+              .map((track) => [track.id, track])
+          ).values()
+        );
+
+        prev.mediaLibrary
+          .filter((clip) => clipIds.includes(clip.id))
+          .forEach((clip) => {
+            const handle = liveMediaRef.current.get(clip.id);
+            const url = handle?.objectUrl || clip.objectUrl;
+            if (url && !keptUrls.has(url)) urlRegistry.release(url);
+            liveMediaRef.current.delete(clip.id);
+            void studioStorage.deleteMediaBlob(clip.id);
+          });
+
+        removedAudioTracks.forEach((track) => {
+          const handle = liveAudioRef.current.get(track.id);
+          const url = handle?.objectUrl || track.objectUrl;
+          if (url && !keptUrls.has(url)) urlRegistry.release(url);
+          liveAudioRef.current.delete(track.id);
+          void studioStorage.deleteMediaBlob(track.id);
+        });
+
+        return next;
+      });
     },
     [commitState]
   );
@@ -345,6 +407,7 @@ export function useProject() {
               trackType: 'music',
               objectUrl: clip.objectUrl,
               file: clip.file,
+              mediaClipId: clip.id,
               duration: clip.duration,
               timelineStart: 0,
               volume: 0.8,
@@ -497,14 +560,29 @@ export function useProject() {
 
   const removeAudioTrack = useCallback(
     (id: string) => {
-      const handle = liveAudioRef.current.get(id);
-      if (handle?.objectUrl) urlRegistry.release(handle.objectUrl);
-      liveAudioRef.current.delete(id);
-      studioStorage.deleteMediaBlob(id).catch(() => {});
-      commitState((prev) => ({
-        ...prev,
-        audioTracks: prev.audioTracks.filter((t) => t.id !== id)
-      }));
+      commitState((prev) => {
+        const removedTrack = prev.audioTracks.find((track) => track.id === id);
+        if (!removedTrack) return prev;
+
+        // A duplicated sequence may still use the same underlying audio asset.
+        const usedByAnotherSequence = prev.sequences.some(
+          (sequence) =>
+            sequence.id !== prev.activeSequenceId &&
+            sequence.audioTracks.some((track) => track.id === id)
+        );
+        if (!usedByAnotherSequence) {
+          const handle = liveAudioRef.current.get(id);
+          const url = handle?.objectUrl || removedTrack.objectUrl;
+          if (url) urlRegistry.release(url);
+          liveAudioRef.current.delete(id);
+          void studioStorage.deleteMediaBlob(id);
+        }
+
+        return {
+          ...prev,
+          audioTracks: prev.audioTracks.filter((track) => track.id !== id)
+        };
+      });
     },
     [commitState]
   );
