@@ -137,7 +137,7 @@ export function MontageView({
   const [trimPreview, setTrimPreview] = useState<TrimPreviewState | null>(null);
   const [audioPreview, setAudioPreview] = useState<AudioPreviewState | null>(null);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(sortedItems[0]?.id || null);
-  const [mobileDockTab, setMobileDockTab] = useState<MobileDockTab>('timeline');
+  const [mobileDockTab, setMobileDockTab] = useState<MobileDockTab>('preview');
   const [currentTime, setCurrentTime] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [volume, setVolume] = useState(project.settings.masterVolume ?? 0.9);
