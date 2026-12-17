@@ -1,0 +1,502 @@
+import type { ProjectState } from '../types/project';
+import {
+  migrateProjectToLatest,
+  sanitizeProjectForStorage
+} from './timelineEngine';
+import { urlRegistry } from './storage';
+
+const GOOGLE_IDENTITY_URL = 'https://accounts.google.com/gsi/client';
+const DRIVE_API = 'https://www.googleapis.com/drive/v3';
+const DRIVE_UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3';
+const DRIVE_SCOPE = 'openid email profile https://www.googleapis.com/auth/drive.file';
+const PROJECT_FORMAT = 'kapi-studio-drive-project';
+const FOLDER_MIME = 'application/vnd.google-apps.folder';
+
+export interface GoogleTokenResponse {
+  access_token?: string;
+  expires_in?: number;
+  error?: string;
+  error_description?: string;
+}
+
+export interface GoogleIdentity {
+  email?: string;
+  name?: string;
+  picture?: string;
+}
+
+export interface GoogleDriveProject {
+  id: string;
+  name: string;
+  modifiedTime?: string;
+  webViewLink?: string;
+}
+
+interface DriveFile {
+  id: string;
+  name: string;
+  mimeType?: string;
+  modifiedTime?: string;
+  webViewLink?: string;
+  size?: string;
+  appProperties?: Record<string, string>;
+}
+
+interface DriveListResponse {
+  files?: DriveFile[];
+  nextPageToken?: string;
+}
+
+interface DriveTokenClient {
+  requestAccessToken(options?: { prompt?: string }): void;
+}
+
+interface GoogleIdentityLibrary {
+  accounts: {
+    oauth2: {
+      initTokenClient(config: {
+        client_id: string;
+        scope: string;
+        include_granted_scopes?: boolean;
+        callback: (response: GoogleTokenResponse) => void;
+        error_callback?: (error: { type?: string; message?: string }) => void;
+      }): DriveTokenClient;
+    };
+  };
+}
+
+declare global {
+  interface Window {
+    google?: GoogleIdentityLibrary;
+  }
+}
+
+export function isGoogleDriveConfigured(): boolean {
+  return Boolean(import.meta.env.VITE_GOOGLE_CLIENT_ID);
+}
+
+export async function loadGoogleIdentityScript(): Promise<void> {
+  if (window.google?.accounts?.oauth2) return;
+
+  await new Promise<void>((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>(
+      'script[data-kapi-google-identity="true"]'
+    );
+
+    if (existing) {
+      existing.addEventListener('load', () => resolve(), { once: true });
+      existing.addEventListener('error', () => reject(new Error('Nie udało się załadować logowania Google.')), { once: true });
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.src = GOOGLE_IDENTITY_URL;
+    script.async = true;
+    script.defer = true;
+    script.dataset.kapiGoogleIdentity = 'true';
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error('Nie udało się załadować logowania Google.'));
+    document.head.appendChild(script);
+  });
+
+  if (!window.google?.accounts?.oauth2) {
+    throw new Error('Biblioteka logowania Google nie jest dostępna w tej przeglądarce.');
+  }
+}
+
+export function requestGoogleDriveAccessToken(clientId: string): Promise<{
+  accessToken: string;
+  expiresAt: number;
+}> {
+  return new Promise((resolve, reject) => {
+    const oauth = window.google?.accounts?.oauth2;
+    if (!oauth) {
+      reject(new Error('Logowanie Google nie jest jeszcze gotowe. Zamknij okno i spróbuj ponownie.'));
+      return;
+    }
+
+    const client = oauth.initTokenClient({
+      client_id: clientId,
+      scope: DRIVE_SCOPE,
+      include_granted_scopes: true,
+      callback: (response) => {
+        if (response.error || !response.access_token) {
+          reject(new Error(response.error_description || response.error || 'Google nie przyznało dostępu do Dysku.'));
+          return;
+        }
+
+        const lifetime = Math.max(60, Number(response.expires_in) || 3600);
+        resolve({
+          accessToken: response.access_token,
+          expiresAt: Date.now() + lifetime * 1000 - 60_000
+        });
+      },
+      error_callback: (error) => {
+        reject(new Error(error.message || 'Nie udało się rozpocząć logowania Google.'));
+      }
+    });
+
+    // This call is made directly from the Connect button handler to preserve the popup gesture.
+    client.requestAccessToken({ prompt: 'consent' });
+  });
+}
+
+export async function fetchGoogleIdentity(accessToken: string): Promise<GoogleIdentity> {
+  const response = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+    headers: { Authorization: `Bearer ${accessToken}` }
+  });
+  if (!response.ok) throw new Error('Nie udało się pobrać informacji o koncie Google.');
+  return (await response.json()) as GoogleIdentity;
+}
+
+function googleErrorMessage(status: number, message: string): string {
+  if (status === 401) return 'Sesja Google wygasła. Połącz konto ponownie.';
+  if (status === 403) return 'Google odmówiło dostępu. Sprawdź uprawnienia Drive API i zakres drive.file.';
+  if (status === 404) return 'Nie znaleziono pliku na Dysku Google.';
+  if (status === 507) return 'Na Dysku Google może brakować miejsca.';
+  return message || `Błąd Dysku Google (${status}).`;
+}
+
+async function driveJson<T>(
+  path: string,
+  accessToken: string,
+  init: RequestInit = {}
+): Promise<T> {
+  const response = await fetch(`${DRIVE_API}${path}`, {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      ...(init.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
+      ...(init.headers || {})
+    }
+  });
+
+  if (!response.ok) {
+    const body = await response.text().catch(() => '');
+    let message = body;
+    try {
+      const parsed = JSON.parse(body);
+      message = parsed?.error?.message || body;
+    } catch {
+      // Keep the text response for useful diagnostics.
+    }
+    throw new Error(googleErrorMessage(response.status, message));
+  }
+
+  if (response.status === 204) return undefined as T;
+  return (await response.json()) as T;
+}
+
+async function driveBlob(fileId: string, accessToken: string): Promise<Blob> {
+  const response = await fetch(
+    `${DRIVE_API}/files/${encodeURIComponent(fileId)}?alt=media`,
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  );
+
+  if (!response.ok) {
+    const body = await response.text().catch(() => '');
+    throw new Error(googleErrorMessage(response.status, body));
+  }
+  return response.blob();
+}
+
+async function listFolderContents(folderId: string, accessToken: string): Promise<DriveFile[]> {
+  const query = encodeURIComponent(`'${folderId}' in parents and trashed = false`);
+  const result = await driveJson<DriveListResponse>(
+    `/files?q=${query}&pageSize=100&orderBy=name&fields=files(id,name,mimeType,size,modifiedTime,appProperties)`,
+    accessToken
+  );
+  return result.files || [];
+}
+
+async function findOrCreateProjectFolder(
+  project: ProjectState,
+  accessToken: string
+): Promise<DriveFile> {
+  const projectId = project.id.replace(/'/g, "\\'");
+  const query = encodeURIComponent(
+    `trashed = false and mimeType = '${FOLDER_MIME}' and appProperties has { key = 'kapiStudio' and value = 'project' } and appProperties has { key = 'kapiProjectId' and value = '${projectId}' }`
+  );
+  const found = await driveJson<DriveListResponse>(
+    `/files?q=${query}&pageSize=10&orderBy=modifiedTime desc&fields=files(id,name,mimeType,modifiedTime,appProperties)`,
+    accessToken
+  );
+  if (found.files?.[0]) return found.files[0];
+
+  return driveJson<DriveFile>('/files?fields=id,name,mimeType,modifiedTime,appProperties', accessToken, {
+    method: 'POST',
+    body: JSON.stringify({
+      name: `Kapi-Studio — ${project.name}`,
+      mimeType: FOLDER_MIME,
+      appProperties: {
+        kapiStudio: 'project',
+        kapiProjectId: project.id
+      }
+    })
+  });
+}
+
+async function getBlobFromSource(
+  file: File | undefined,
+  objectUrl: string | undefined,
+  fileName: string
+): Promise<Blob> {
+  if (file instanceof Blob && file.size > 0) return file;
+  if (!objectUrl) {
+    throw new Error(`Brak lokalnego pliku „${fileName}”. Nie zapisano projektu na Dysku, aby uniknąć niepełnej kopii.`);
+  }
+
+  const response = await fetch(objectUrl);
+  if (!response.ok) {
+    throw new Error(`Nie udało się odczytać pliku „${fileName}" z lokalnej pamięci.`);
+  }
+  const blob = await response.blob();
+  if (blob.size === 0) throw new Error(`Plik „${fileName}” jest pusty.`);
+  return blob;
+}
+
+async function uploadDriveFile(
+  folderId: string,
+  assetKey: string,
+  fileName: string,
+  mimeType: string,
+  blob: Blob,
+  accessToken: string,
+  existingFile?: DriveFile
+): Promise<DriveFile> {
+  const metadata = {
+    name: fileName,
+    mimeType,
+    parents: existingFile ? undefined : [folderId],
+    appProperties: {
+      kapiStudio: 'asset',
+      kapiAssetKey: assetKey
+    }
+  };
+  const form = new FormData();
+  form.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
+  form.append('file', blob, fileName);
+
+  const endpoint = existingFile
+    ? `${DRIVE_UPLOAD_API}/files/${encodeURIComponent(existingFile.id)}?uploadType=multipart&fields=id,name,mimeType,size,modifiedTime,appProperties`
+    : `${DRIVE_UPLOAD_API}/files?uploadType=multipart&fields=id,name,mimeType,size,modifiedTime,appProperties`;
+
+  const response = await fetch(endpoint, {
+    method: existingFile ? 'PATCH' : 'POST',
+    headers: { Authorization: `Bearer ${accessToken}` },
+    body: form
+  });
+
+  if (!response.ok) {
+    const body = await response.text().catch(() => '');
+    let message = body;
+    try {
+      message = JSON.parse(body)?.error?.message || body;
+    } catch {
+      // Keep raw message.
+    }
+    throw new Error(googleErrorMessage(response.status, message));
+  }
+  return (await response.json()) as DriveFile;
+}
+
+export async function listKapiDriveProjects(accessToken: string): Promise<GoogleDriveProject[]> {
+  const query = encodeURIComponent(
+    `trashed = false and mimeType = '${FOLDER_MIME}' and appProperties has { key = 'kapiStudio' and value = 'project' }`
+  );
+  const result = await driveJson<DriveListResponse>(
+    `/files?q=${query}&pageSize=50&orderBy=modifiedTime desc&fields=files(id,name,modifiedTime,webViewLink)`,
+    accessToken
+  );
+  return (result.files || []).map((file) => ({
+    id: file.id,
+    name: file.name,
+    modifiedTime: file.modifiedTime,
+    webViewLink: file.webViewLink
+  }));
+}
+
+export async function saveProjectToGoogleDrive(
+  project: ProjectState,
+  accessToken: string
+): Promise<GoogleDriveProject> {
+  const folder = await findOrCreateProjectFolder(project, accessToken);
+  const existingFiles = await listFolderContents(folder.id, accessToken);
+  const existingByKey = new Map(
+    existingFiles
+      .filter((file) => file.appProperties?.kapiAssetKey)
+      .map((file) => [file.appProperties!.kapiAssetKey, file])
+  );
+  const assets: Array<{
+    key: string;
+    fileId: string;
+    name: string;
+    mimeType: string;
+  }> = [];
+
+  for (const clip of project.mediaLibrary) {
+    const blob = await getBlobFromSource(clip.file, clip.objectUrl, clip.name);
+    const mimeType = clip.mimeType || blob.type || 'application/octet-stream';
+    const uploaded = await uploadDriveFile(
+      folder.id,
+      `clip:${clip.id}`,
+      clip.name,
+      mimeType,
+      blob,
+      accessToken,
+      existingByKey.get(`clip:${clip.id}`)
+    );
+    assets.push({
+      key: `clip:${clip.id}`,
+      fileId: uploaded.id,
+      name: clip.name,
+      mimeType
+    });
+  }
+
+  for (const track of project.audioTracks) {
+    const matchingClip = project.mediaLibrary.find(
+      (clip) => clip.type === 'audio' &&
+        ((track.objectUrl && clip.objectUrl === track.objectUrl) ||
+          (track.file && clip.file === track.file))
+    );
+
+    if (matchingClip) {
+      const matchedAsset = assets.find((asset) => asset.key === `clip:${matchingClip.id}`);
+      if (matchedAsset) {
+        assets.push({
+          key: `audio:${track.id}`,
+          fileId: matchedAsset.fileId,
+          name: track.name,
+          mimeType: matchedAsset.mimeType
+        });
+        continue;
+      }
+    }
+
+    const blob = await getBlobFromSource(track.file, track.objectUrl, track.name);
+    const mimeType = track.file?.type || blob.type || 'audio/wav';
+    const uploaded = await uploadDriveFile(
+      folder.id,
+      `audio:${track.id}`,
+      track.name,
+      mimeType,
+      blob,
+      accessToken,
+      existingByKey.get(`audio:${track.id}`)
+    );
+    assets.push({
+      key: `audio:${track.id}`,
+      fileId: uploaded.id,
+      name: track.name,
+      mimeType
+    });
+  }
+
+  const payload = {
+    format: PROJECT_FORMAT,
+    version: 1,
+    savedAt: new Date().toISOString(),
+    project: sanitizeProjectForStorage(project),
+    assets
+  };
+  const jsonBlob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+  const savedManifest = await uploadDriveFile(
+    folder.id,
+    'project',
+    'kapi-studio-project.json',
+    'application/json',
+    jsonBlob,
+    accessToken,
+    existingByKey.get('project')
+  );
+
+  // Keep the folder name in sync with the current project title.
+  await driveJson<DriveFile>(`/files/${encodeURIComponent(folder.id)}?fields=id,name`, accessToken, {
+    method: 'PATCH',
+    body: JSON.stringify({ name: `Kapi-Studio — ${project.name}` })
+  });
+
+  return {
+    id: folder.id,
+    name: `Kapi-Studio — ${project.name}`,
+    modifiedTime: savedManifest.modifiedTime || new Date().toISOString()
+  };
+}
+
+export async function loadProjectFromGoogleDrive(
+  folderId: string,
+  accessToken: string
+): Promise<ProjectState> {
+  const files = await listFolderContents(folderId, accessToken);
+  const manifestFile = files.find((file) => file.appProperties?.kapiAssetKey === 'project');
+  if (!manifestFile) throw new Error('Ten folder nie zawiera kopii projektu Kapi-Studio.');
+
+  const manifestBlob = await driveBlob(manifestFile.id, accessToken);
+  const payload = JSON.parse(await manifestBlob.text()) as {
+    format?: string;
+    project?: unknown;
+    assets?: Array<{ key: string; fileId: string; name: string; mimeType: string }>;
+  };
+  if (payload.format !== PROJECT_FORMAT || !payload.project) {
+    throw new Error('Plik na Dysku nie jest poprawną kopią projektu Kapi-Studio.');
+  }
+
+  const project = migrateProjectToLatest(payload.project);
+  if (!project) throw new Error('Nie udało się odczytać struktury projektu.');
+
+  const assets = new Map((payload.assets || []).map((asset) => [asset.key, asset]));
+  const blobCache = new Map<string, Blob>();
+  const fileCache = new Map<string, { file: File; objectUrl: string }>();
+
+  const loadAsset = async (key: string) => {
+    const asset = assets.get(key);
+    if (!asset) return undefined;
+    const cached = fileCache.get(asset.fileId);
+    if (cached) return cached;
+
+    let blob = blobCache.get(asset.fileId);
+    if (!blob) {
+      blob = await driveBlob(asset.fileId, accessToken);
+      blobCache.set(asset.fileId, blob);
+    }
+
+    const file = new File([blob], asset.name, {
+      type: asset.mimeType || blob.type || 'application/octet-stream'
+    });
+    const objectUrl = urlRegistry.create(file);
+    const result = { file, objectUrl };
+    fileCache.set(asset.fileId, result);
+    return result;
+  };
+
+  const mediaLibrary = await Promise.all(project.mediaLibrary.map(async (clip) => {
+    const loaded = await loadAsset(`clip:${clip.id}`);
+    if (!loaded) return clip;
+    return {
+      ...clip,
+      file: loaded.file,
+      objectUrl: loaded.objectUrl,
+      thumbnailUrl: clip.type === 'image' ? loaded.objectUrl : clip.thumbnailUrl
+    };
+  }));
+
+  const audioTracks = await Promise.all(project.audioTracks.map(async (track) => {
+    const loaded = await loadAsset(`audio:${track.id}`);
+    if (!loaded) return track;
+    return { ...track, file: loaded.file, objectUrl: loaded.objectUrl };
+  }));
+
+  const audioById = new Map(audioTracks.map((track) => [track.id, track]));
+  const sequences = project.sequences.map((sequence) => ({
+    ...sequence,
+    audioTracks: sequence.audioTracks.map((track) => audioById.get(track.id) || track)
+  }));
+
+  return {
+    ...project,
+    mediaLibrary,
+    audioTracks,
+    sequences
+  };
+}
