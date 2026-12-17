@@ -437,7 +437,8 @@ export async function saveProjectToGoogleDrive(
   for (const track of project.audioTracks) {
     const matchingClip = project.mediaLibrary.find(
       (clip) => clip.type === 'audio' &&
-        ((track.objectUrl && clip.objectUrl === track.objectUrl) ||
+        ((track.mediaClipId && clip.id === track.mediaClipId) ||
+          (track.objectUrl && clip.objectUrl === track.objectUrl) ||
           (track.file && clip.file === track.file))
     );
 
