@@ -19,7 +19,7 @@ import { useStudioToast } from '../common/ToastContext';
 interface SettingsViewProps {
   project: ProjectState;
   onUpdateSettings: (updates: Partial<ProjectSettings>) => void;
-  onImportProjectJson: (project: ProjectState) => void;
+  onImportProjectJson: (project: ProjectState) => Promise<void>;
   onResetProject: (mode: 'empty' | 'demo') => Promise<void>;
 }
 
@@ -56,10 +56,10 @@ export function SettingsView({
         toast.showError('Wybrany plik nie jest poprawnym projektem Kapi-Studio.');
         return;
       }
-      onImportProjectJson(migrated);
-      toast.showSuccess(`Wczytano projekt „${migrated.name}”.`);
-    } catch {
-      toast.showError('Nie udało się odczytać pliku JSON.');
+      await onImportProjectJson(migrated);
+      toast.showSuccess(`Wczytano projekt „${migrated.name}” wraz z dostępnymi materiałami.`);
+    } catch (reason) {
+      toast.showError(reason instanceof Error ? reason.message : 'Nie udało się odczytać pliku JSON.');
     } finally {
       e.target.value = '';
     }

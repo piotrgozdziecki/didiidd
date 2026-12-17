@@ -157,6 +157,75 @@ export const studioStorage = {
     }
   },
 
+  /**
+   * Atomically replaces the local project manifest and every source-media blob.
+   * If any quota/write error occurs, IndexedDB aborts the whole transaction.
+   */
+  async saveProjectWithMedia(
+    project: ProjectState,
+    mediaEntries: Array<{ id: string; blob: Blob }>
+  ): Promise<void> {
+    const uniqueEntries = Array.from(
+      new Map(mediaEntries.map((entry) => [entry.id, entry])).values()
+    );
+    const db = await openDb();
+    if (!db) {
+      saveLocalDraftFallback(project);
+      return;
+    }
+
+    try {
+      await new Promise<void>((resolve, reject) => {
+        let tx: IDBTransaction | undefined;
+        try {
+          tx = db.transaction([STORE_DRAFTS, STORE_BLOBS], 'readwrite');
+          tx.objectStore(STORE_DRAFTS).put(project, 'main-project');
+          const blobStore = tx.objectStore(STORE_BLOBS);
+          uniqueEntries.forEach(({ id, blob }) => blobStore.put(blob, id));
+        } catch (error) {
+          try {
+            tx?.abort();
+          } catch {
+            // The transaction may already have aborted.
+          }
+          reject(
+            error instanceof Error
+              ? new Error(`Nie udało się atomowo zapisać projektu i materiałów. ${error.message}`)
+              : new Error('Nie udało się atomowo zapisać projektu i materiałów.')
+          );
+          return;
+        }
+
+        if (!tx) {
+          reject(new Error('Nie udało się uruchomić transakcji zapisu projektu.'));
+          return;
+        }
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => {
+          const detail = tx.error?.message;
+          reject(
+            new Error(
+              detail
+                ? `Nie udało się atomowo zapisać projektu i materiałów. ${detail}`
+                : 'Nie udało się atomowo zapisać projektu i materiałów.'
+            )
+          );
+        };
+        tx.onabort = () => reject(
+          new Error('Zapis projektu i materiałów został przerwany. Sprawdź wolne miejsce w pamięci przeglądarki.')
+        );
+      });
+
+      try {
+        localStorage.removeItem(LS_FALLBACK_KEY);
+      } catch {
+        // IndexedDB is authoritative for projects with source media.
+      }
+    } finally {
+      db.close();
+    }
+  },
+
   async loadProjectDraft(): Promise<ProjectState | null> {
     const db = await openDb();
     if (db) {
