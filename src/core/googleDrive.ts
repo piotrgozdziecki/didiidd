@@ -62,6 +62,7 @@ interface GoogleIdentityLibrary {
         callback: (response: GoogleTokenResponse) => void;
         error_callback?: (error: { type?: string; message?: string }) => void;
       }): DriveTokenClient;
+      revoke?(token: string, callback: () => void): void;
     };
   };
 }
@@ -87,7 +88,10 @@ export async function loadGoogleIdentityScript(): Promise<void> {
       const script = existing || document.createElement('script');
 
       const onLoad = () => resolve();
-      const onError = () => reject(new Error('Nie udało się załadować logowania Google.'));
+      const onError = () => {
+        script.remove();
+        reject(new Error('Nie udało się załadować logowania Google.'));
+      };
       script.addEventListener('load', onLoad, { once: true });
       script.addEventListener('error', onError, { once: true });
 
