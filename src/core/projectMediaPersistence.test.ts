@@ -32,6 +32,7 @@ function makeClip(
     objectUrl,
     hasAudio: type !== 'image',
     createdAt: '2026-12-17T00:00:00.000Z',
+    isSample: id === 'demo-sample',
     file
   };
 }
