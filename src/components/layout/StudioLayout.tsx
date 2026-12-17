@@ -530,7 +530,7 @@ export function StudioLayout({
                 <p className="mt-1">Użyj ikony instalacji w pasku adresu lub wybierz instalację z menu przeglądarki.</p>
               </div>
             </div>
-            <button type="button" onClick={() => setInstallHelpOpen(false)} className="h-10 w-full rounded-lg bg-[#D5D8DE] text-xs font-bold text-white hover:bg-[#7895FF]">Gotowe</button>
+            <button type="button" onClick={() => setInstallHelpOpen(false)} className="h-10 w-full rounded-lg bg-[#D5D8DE] text-xs font-bold text-white hover:bg-[#F2F3F5]">Gotowe</button>
           </div>
         </div>
       )}
