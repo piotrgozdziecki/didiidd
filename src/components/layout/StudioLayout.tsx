@@ -129,13 +129,6 @@ export function StudioLayout({
     }
   };
 
-  const studioTools = [
-    { id: 'subtitles', label: 'Napisy AI (PL)', icon: Sparkles, action: onOpenSubtitles },
-    { id: 'audio', label: 'Studio audio', icon: Mic, action: onOpenAudioStudio },
-    { id: 'templates', label: 'Szablony', icon: Bookmark, action: onOpenTemplates },
-    { id: 'drive', label: 'Dysk Google', icon: Cloud, action: onOpenDrive }
-  ];
-
   const handleInstallApp = async () => {
     if (appInstalled) return;
     if (!installPrompt) {
@@ -150,6 +143,14 @@ export function StudioLayout({
       setInstallPrompt(null);
     }
   };
+
+  const studioTools = [
+    { id: 'subtitles', label: 'Napisy AI (PL)', icon: Sparkles, action: onOpenSubtitles },
+    { id: 'audio', label: 'Własne audio / lektor', icon: Mic, action: onOpenAudioStudio },
+    { id: 'templates', label: 'Szablony', icon: Bookmark, action: onOpenTemplates },
+    { id: 'drive', label: 'Dysk Google', icon: Cloud, action: onOpenDrive },
+    { id: 'install', label: appInstalled ? 'Aplikacja zainstalowana' : 'Zainstaluj aplikację', icon: Smartphone, action: handleInstallApp }
+  ];
 
   const saveLabel =
     saveStatus === 'saving'
@@ -484,7 +485,7 @@ export function StudioLayout({
               onClick={() => onTabChange(item.id)}
               aria-current={isActive ? 'page' : undefined}
               className={`flex flex-col items-center justify-center gap-1 min-h-[44px] rounded-lg transition-colors cursor-pointer ${
-                isActive ? 'text-white font-semibold' : 'text-zinc-400 hover:text-zinc-200'
+                isActive ? 'bg-white/[0.08] text-white font-semibold' : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
               <Icon className="w-4 h-4" />
