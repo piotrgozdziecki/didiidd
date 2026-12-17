@@ -1340,7 +1340,7 @@ export function MontageView({
         {/* Center Monitor */}
         <div
           ref={playerBoxRef}
-          className={`flex-1 min-w-0 min-h-[195px] lg:min-h-0 bg-[#141823] border border-white/[0.08] rounded-xl flex flex-col overflow-hidden ${
+          className={`flex-1 min-w-0 min-h-[clamp(128px,30dvh,250px)] lg:min-h-0 bg-[#141823] border border-white/[0.08] rounded-xl flex flex-col overflow-hidden ${
             isFullscreen ? 'fixed inset-0 z-[70] rounded-none border-none bg-black' : ''
           }`}
         >
@@ -1358,7 +1358,7 @@ export function MontageView({
                   key={ratio}
                   type="button"
                   onClick={() => onChangeAspectRatio(ratio)}
-                  className={`px-1.5 py-0.5 rounded font-mono text-[11px] cursor-pointer transition-colors ${
+                  className={`min-h-7 min-w-8 px-2 py-1 rounded-md font-mono text-[11px] cursor-pointer transition-colors ${
                     aspectMode === ratio
                       ? 'bg-[#6685FF] text-[#070B16] font-bold'
                       : 'text-zinc-400 hover:text-white'
