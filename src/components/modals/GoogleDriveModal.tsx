@@ -288,7 +288,7 @@ export function GoogleDriveModal({
                       type="button"
                       onClick={handleConnect}
                       disabled={!scriptReady || isBusy}
-                      className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-[#D5D8DE] px-4 text-xs font-bold text-white hover:bg-[#F2F3F5] disabled:cursor-not-allowed disabled:opacity-50"
+                      className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-[#D5D8DE] px-4 text-xs font-bold text-[#08090B] hover:bg-[#F2F3F5] disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {busy === 'connect' ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
                       {scriptReady ? 'Zaloguj przez Google' : 'Przygotowuję logowanie…'}
@@ -315,7 +315,7 @@ export function GoogleDriveModal({
                       type="button"
                       onClick={handleSave}
                       disabled={isBusy}
-                      className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#D5D8DE] px-4 text-xs font-bold text-white hover:bg-[#F2F3F5] disabled:cursor-not-allowed disabled:opacity-50"
+                      className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#D5D8DE] px-4 text-xs font-bold text-[#08090B] hover:bg-[#F2F3F5] disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {busy === 'save' ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <UploadCloud className="h-4 w-4" />}
                       Zapisz projekt na Dysku
@@ -367,7 +367,7 @@ export function GoogleDriveModal({
                       type="button"
                       onClick={handleLoad}
                       disabled={!selectedProjectId || isBusy}
-                      className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-[#D5D8DE]/40 bg-[#D5D8DE]/10 px-4 text-xs font-semibold text-[#F2F3F5] hover:bg-[#D5D8DE]/20 disabled:cursor-not-allowed disabled:opacity-40"
+                      className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-[#D5D8DE]/40 bg-[#D5D8DE]/10 px-4 text-xs font-semibold text-white hover:bg-[#D5D8DE]/20 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       {busy === 'load' ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
                       Wczytaj wybrany projekt
