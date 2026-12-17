@@ -1107,7 +1107,7 @@ export function MontageView({
         <section className="space-y-1" aria-label="Ścieżki audio na osi czasu">
           <div className="h-6 flex items-center justify-between gap-2 px-1">
             <div className="flex items-center gap-2 text-[11px] text-zinc-400">
-              <Music className="w-3.5 h-3.5 text-emerald-400" />
+              <Music className="w-3.5 h-3.5 text-[#91A8FF]" />
               <span className="font-medium text-zinc-300">Audio ({displayAudioTracks.length})</span>
               <span className="hidden sm:inline text-[10px] text-zinc-500">
                 Przeciągnij klip, aby przesunąć · uchwyt, aby przyciąć
@@ -1157,7 +1157,7 @@ export function MontageView({
                       className={`absolute inset-y-0 rounded-md border ${
                         track.trackType === 'voiceover'
                           ? 'bg-amber-950/70 border-amber-500/40 text-amber-100'
-                          : 'bg-emerald-950/70 border-emerald-500/40 text-emerald-100'
+                          : 'bg-blue-950/70 border-blue-400/40 text-blue-100'
                       } ${track.muted ? 'opacity-50' : ''}`}
                     >
                       <div
@@ -1183,7 +1183,7 @@ export function MontageView({
                         {track.trackType === 'voiceover' ? (
                           <Mic className="w-3 h-3 text-amber-300 shrink-0" />
                         ) : (
-                          <Music className="w-3 h-3 text-emerald-300 shrink-0" />
+                          <Music className="w-3 h-3 text-[#91A8FF] shrink-0" />
                         )}
                         <span className="truncate text-[10px] font-medium">{track.name}</span>
                         <span className="hidden sm:inline shrink-0 text-[9px] font-mono tabular-nums opacity-70">
@@ -1203,7 +1203,7 @@ export function MontageView({
                         {track.muted ? (
                           <VolumeX className="w-3 h-3 text-rose-300" />
                         ) : (
-                          <Volume2 className="w-3 h-3 text-emerald-200" />
+                          <Volume2 className="w-3 h-3 text-[#91A8FF]" />
                         )}
                       </button>
                       <button
