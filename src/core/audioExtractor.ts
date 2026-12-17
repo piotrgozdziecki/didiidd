@@ -75,7 +75,7 @@ export function buildSubtitleLayersFromTranscription(
       duration: roundTime(end - start),
       positionY: 0.85,
       fontSize: 22,
-      color: style === 'karaoke' ? '#2dd4bf' : '#ffffff',
+      color: style === 'karaoke' ? '#D5D8DE' : '#ffffff',
       backgroundColor: style === 'minimal' ? 'rgba(11, 12, 15, 0.45)' : 'rgba(11, 12, 15, 0.78)'
     });
   }
