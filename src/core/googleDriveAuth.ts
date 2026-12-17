@@ -2,8 +2,8 @@ const GOOGLE_IDENTITY_URL = 'https://accounts.google.com/gsi/client';
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
 export const SCOPES = ['openid', 'email', 'profile', DRIVE_SCOPE] as const;
 
-// A dedicated Google OAuth web client is injected at build time. The Firebase
-// applet client ID is retained only as a local-development fallback.
+// A public Google OAuth Web Client ID is injected at build time.
+// The fallback keeps the known hosted client available if the build variable is absent.
 export const GOOGLE_OAUTH_CLIENT_ID =
   import.meta.env?.VITE_GOOGLE_CLIENT_ID?.trim() ||
   '779943838263-hpr8m4v4ft39r11eggcsv52evqtgbao8.apps.googleusercontent.com';
