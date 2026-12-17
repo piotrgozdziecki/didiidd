@@ -106,6 +106,8 @@ export function SubtitlesModal({
   onSaveTextLayers: (layers: TextLayer[]) => void;
 }) {
   const toast = useStudioToast();
+  const isStaticPagesHost =
+    typeof window !== 'undefined' && window.location.hostname.endsWith('github.io');
   const srtInputRef = useRef<HTMLInputElement>(null);
   const [draftLayers, setDraftLayers] = useState<TextLayer[]>(project.textLayers);
   const [newText, setNewText] = useState('');
@@ -131,6 +133,12 @@ export function SubtitlesModal({
 
   const handleGenerateFromAudio = async () => {
     setAiError('');
+    if (isStaticPagesHost) {
+      setAiError(
+        'Automatyczna transkrypcja wymaga backendu Gemini. Publiczna wersja GitHub Pages jest statyczna i nie udostępnia endpointu API. Import SRT oraz ręczna edycja napisów działają normalnie.'
+      );
+      return;
+    }
     setIsGeneratingAi(true);
     try {
       const audioRes = await extractTimelineSpeechAudio(project, setAiStatus);
@@ -258,14 +266,19 @@ export function SubtitlesModal({
                 <span>Automatyczne napisy z dźwięku (PL)</span>
               </div>
               <p className="text-zinc-300 leading-relaxed">
-                Wyciąga ścieżkę mowy z ujęć wideo na osi czasu oraz nagrań lektora i tworzy
-                czasowane napisy po polsku.
+                Analizuje dźwięk z ujęć i lektora, a następnie tworzy segmenty napisów z czasem
+                wejścia i wyjścia.
               </p>
+              {isStaticPagesHost && (
+                <p className="text-[11px] text-amber-200/90 leading-relaxed">
+                  Wersja publiczna: wymaga podłączenia backendu Gemini. Ręczne napisy i import SRT są dostępne.
+                </p>
+              )}
             </div>
 
             <button
               type="button"
-              disabled={isGeneratingAi}
+              disabled={isGeneratingAi || isStaticPagesHost}
               onClick={handleGenerateFromAudio}
               className="px-4 py-2.5 min-h-[42px] rounded-xl bg-[#00d6a5] hover:bg-[#43edc4] text-[#07110e] font-bold flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap disabled:opacity-60 shrink-0"
             >
@@ -277,7 +290,7 @@ export function SubtitlesModal({
               ) : (
                 <>
                   <Sparkles className="w-4 h-4" />
-                  <span>Generuj napisy z dźwięku (PL)</span>
+                  <span>{isStaticPagesHost ? 'Wymaga backendu Gemini' : 'Generuj napisy z dźwięku (PL)'}</span>
                 </>
               )}
             </button>
