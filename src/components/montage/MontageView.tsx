@@ -141,7 +141,7 @@ export function MontageView({
   const [mobileDockTab, setMobileDockTab] = useState<MobileDockTab>('preview');
   const [currentTime, setCurrentTime] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [volume, setVolume] = useState(project.settings.masterVolume ?? 0.9);
+  const [volume, setVolume] = useState(project.settings.previewVolume ?? 0.9);
   const [isMuted, setIsMuted] = useState(false);
   const [timelineZoom, setTimelineZoom] = useState(100);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -173,8 +173,8 @@ export function MontageView({
   const targetFps = project.settings.targetFps || 30;
 
   useEffect(() => {
-    setVolume(project.settings.masterVolume ?? 0.9);
-  }, [project.settings.masterVolume]);
+    setVolume(project.settings.previewVolume ?? 0.9);
+  }, [project.settings.previewVolume]);
 
   // Keep selectedItemId valid
   useEffect(() => {
