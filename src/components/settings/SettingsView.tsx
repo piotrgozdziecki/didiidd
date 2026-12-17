@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Download, Upload, Sparkles, Trash2 } from 'lucide-react';
 import type {
   AspectRatioMode,
@@ -15,6 +15,18 @@ import {
 } from '../../core/timelineEngine';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { useStudioToast } from '../common/ToastContext';
+import {
+  getBrowserStorageInfo,
+  requestPersistentStorage,
+  type BrowserStorageInfo
+} from '../../core/storage';
+
+function formatStorageBytes(value: number | null): string {
+  if (value === null || !Number.isFinite(value) || value < 0) return 'Brak danych';
+  if (value < 1024 * 1024) return `${Math.round(value / 1024)} KB`;
+  if (value < 1024 * 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(value / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
 
 interface SettingsViewProps {
   project: ProjectState;
@@ -32,6 +44,51 @@ export function SettingsView({
   const toast = useStudioToast();
   const jsonInputRef = useRef<HTMLInputElement>(null);
   const [confirmMode, setConfirmMode] = useState<'empty' | 'demo' | null>(null);
+  const [browserStorageInfo, setBrowserStorageInfo] = useState<BrowserStorageInfo | null>(null);
+  const [isRequestingPersistence, setIsRequestingPersistence] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    getBrowserStorageInfo()
+      .then((info) => {
+        if (active) setBrowserStorageInfo(info);
+      })
+      .catch(() => {
+        if (active) {
+          setBrowserStorageInfo({
+            supported: false,
+            persistent: false,
+            usageBytes: null,
+            quotaBytes: null
+          });
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleProtectLocalStorage = async () => {
+    setIsRequestingPersistence(true);
+    try {
+      const granted = await requestPersistentStorage(true);
+      const info = await getBrowserStorageInfo();
+      setBrowserStorageInfo(info);
+      if (granted || info.persistent) {
+        toast.showSuccess('Przeglądarka przyznała trwałą ochronę lokalnym danym Kapi-Studio.');
+      } else {
+        toast.showInfo(
+          'Przeglądarka nie przyznała trwałej ochrony. Projekt działa dalej, ale zachowaj dodatkową kopię na Dysku Google.'
+        );
+      }
+    } catch (reason) {
+      toast.showError(
+        reason instanceof Error ? reason.message : 'Nie udało się sprawdzić ochrony pamięci przeglądarki.'
+      );
+    } finally {
+      setIsRequestingPersistence(false);
+    }
+  };
 
   const handleDownloadJson = () => {
     const clean = sanitizeProjectForStorage(project);
@@ -260,6 +317,47 @@ export function SettingsView({
               przenosi układ, ustawienia i napisy, ale nie osadza plików wideo, zdjęć ani audio.
               Pełną kopię materiałów źródłowych wykonaj przez Dysk Google.
             </p>
+          </div>
+
+          <div className="flex flex-col gap-3 rounded-xl border border-white/[0.08] bg-[#090A0C] p-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold text-zinc-100">Pamięć lokalna przeglądarki</span>
+                {browserStorageInfo?.persistent ? (
+                  <span className="rounded-full bg-white/[0.1] px-2 py-0.5 text-[10px] font-semibold text-zinc-100">
+                    Ochrona przyznana
+                  </span>
+                ) : (
+                  <span className="rounded-full bg-amber-400/10 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
+                    Ochrona nieaktywna
+                  </span>
+                )}
+              </div>
+              <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">
+                Zajętość: {formatStorageBytes(browserStorageInfo?.usageBytes ?? null)}
+                {' / '}
+                {formatStorageBytes(browserStorageInfo?.quotaBytes ?? null)}
+              </p>
+              <p className="mt-1 text-[11px] leading-relaxed text-zinc-500">
+                {browserStorageInfo?.persistent
+                  ? 'Przeglądarka zadeklarowała, że nie będzie automatycznie usuwać tych danych pod presją miejsca.'
+                  : browserStorageInfo?.supported
+                    ? 'Możesz poprosić przeglądarkę o ochronę przed automatycznym czyszczeniem. Decyzja należy do przeglądarki.'
+                    : 'Ta przeglądarka nie udostępnia funkcji trwałej ochrony pamięci. Kopia na Dysku Google nadal jest zalecana.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleProtectLocalStorage}
+              disabled={!browserStorageInfo?.supported || browserStorageInfo.persistent || isRequestingPersistence}
+              className="min-h-10 shrink-0 rounded-lg border border-white/10 bg-[#202328] px-3 text-xs font-semibold text-zinc-100 hover:bg-[#2A2D32] disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              {isRequestingPersistence
+                ? 'Sprawdzam…'
+                : browserStorageInfo?.persistent
+                  ? 'Dane chronione'
+                  : 'Chroń lokalne dane'}
+            </button>
           </div>
 
           <input

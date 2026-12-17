@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { studioStorage } from './storage';
+import { getBrowserStorageInfo, requestPersistentStorage, studioStorage } from './storage';
 import { DEFAULT_PROJECT_SETTINGS } from './timelineEngine';
 import type { ProjectState } from '../types/project';
 
@@ -131,4 +131,44 @@ test('project draft reports quota errors instead of claiming a successful save',
       /Przeglądarka odrzuciła zapis pamięci lokalnej/
     );
   }, true);
+});
+
+
+test('persistent storage denial is cached for auto-saves and can be retried manually', async () => {
+  const previousNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  let persistCalls = 0;
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: {
+      storage: {
+        persist: async () => {
+          persistCalls += 1;
+          return persistCalls > 1;
+        },
+        persisted: async () => persistCalls > 1,
+        estimate: async () => ({ usage: 25, quota: 100 })
+      }
+    }
+  });
+
+  try {
+    assert.equal(await requestPersistentStorage(), false);
+    assert.equal(await requestPersistentStorage(), false);
+    assert.equal(persistCalls, 1);
+
+    assert.equal(await requestPersistentStorage(true), true);
+    assert.equal(persistCalls, 2);
+
+    const info = await getBrowserStorageInfo();
+    assert.equal(info.supported, true);
+    assert.equal(info.persistent, true);
+    assert.equal(info.usageBytes, 25);
+    assert.equal(info.quotaBytes, 100);
+  } finally {
+    if (previousNavigator) {
+      Object.defineProperty(globalThis, 'navigator', previousNavigator);
+    } else {
+      Reflect.deleteProperty(globalThis, 'navigator');
+    }
+  }
 });
