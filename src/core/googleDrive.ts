@@ -245,6 +245,40 @@ async function listDriveFiles(
   return allFiles;
 }
 
+/** Runs a bounded number of async tasks while preserving the original result order. */
+export async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  mapper: (item: T, index: number) => Promise<R>
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  const limit = Math.max(1, Math.min(items.length || 1, Math.floor(concurrency) || 1));
+  let nextIndex = 0;
+  let hasError = false;
+  let firstError: unknown;
+
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (!hasError) {
+      const index = nextIndex++;
+      if (index >= items.length) return;
+      try {
+        results[index] = await mapper(items[index], index);
+      } catch (error) {
+        if (!hasError) {
+          hasError = true;
+          firstError = error;
+        }
+        return;
+      }
+    }
+  });
+
+  // Wait for every in-flight task before surfacing a failure so callers can clean up safely.
+  await Promise.all(workers);
+  if (hasError) throw firstError;
+  return results;
+}
+
 async function listFolderContents(folderId: string, accessToken: string): Promise<DriveFile[]> {
   return listDriveFiles(
     `'${folderId}' in parents and trashed = false`,
@@ -538,8 +572,8 @@ export async function loadProjectFromGoogleDrive(
   if (!project) throw new Error('Nie udało się odczytać struktury projektu.');
 
   const assets = new Map((payload.assets || []).map((asset) => [asset.key, asset]));
-  const blobCache = new Map<string, Blob>();
   const fileCache = new Map<string, { file: File; objectUrl: string }>();
+  const pendingFileLoads = new Map<string, Promise<{ file: File; objectUrl: string }>>();
 
   const loadAsset = async (key: string) => {
     const asset = assets.get(key);
@@ -547,55 +581,75 @@ export async function loadProjectFromGoogleDrive(
     const cached = fileCache.get(asset.fileId);
     if (cached) return cached;
 
-    let blob = blobCache.get(asset.fileId);
-    if (!blob) {
-      blob = await driveBlob(asset.fileId, accessToken);
-      blobCache.set(asset.fileId, blob);
+    const pending = pendingFileLoads.get(asset.fileId);
+    if (pending) return pending;
+
+    const loading = (async () => {
+      const blob = await driveBlob(asset.fileId, accessToken);
+      const file = new File([blob], asset.name, {
+        type: asset.mimeType || blob.type || 'application/octet-stream'
+      });
+      const objectUrl = urlRegistry.create(file);
+      const result = { file, objectUrl };
+      fileCache.set(asset.fileId, result);
+      return result;
+    })();
+    pendingFileLoads.set(asset.fileId, loading);
+    try {
+      return await loading;
+    } finally {
+      pendingFileLoads.delete(asset.fileId);
     }
-
-    const file = new File([blob], asset.name, {
-      type: asset.mimeType || blob.type || 'application/octet-stream'
-    });
-    const objectUrl = urlRegistry.create(file);
-    const result = { file, objectUrl };
-    fileCache.set(asset.fileId, result);
-    return result;
   };
 
-  const mediaLibrary = await Promise.all(project.mediaLibrary.map(async (clip) => {
-    const loaded = await loadAsset(`clip:${clip.id}`);
-    if (!loaded) return clip;
+  try {
+    const mediaLibrary = await mapWithConcurrency(
+      project.mediaLibrary,
+      3,
+      async (clip) => {
+        const loaded = await loadAsset(`clip:${clip.id}`);
+        if (!loaded) return clip;
+        return {
+          ...clip,
+          file: loaded.file,
+          objectUrl: loaded.objectUrl,
+          thumbnailUrl: clip.type === 'image' ? loaded.objectUrl : clip.thumbnailUrl
+        };
+      }
+    );
+
+    const allAudioTracks = Array.from(
+      new Map(
+        [...project.audioTracks, ...project.sequences.flatMap((sequence) => sequence.audioTracks)]
+          .map((track) => [track.id, track])
+      ).values()
+    );
+    const restoredAllAudio = await mapWithConcurrency(
+      allAudioTracks,
+      3,
+      async (track) => {
+        const loaded = await loadAsset(`audio:${track.id}`);
+        if (!loaded) return track;
+        return { ...track, file: loaded.file, objectUrl: loaded.objectUrl };
+      }
+    );
+
+    const audioById = new Map(restoredAllAudio.map((track) => [track.id, track]));
+    const audioTracks = project.audioTracks.map((track) => audioById.get(track.id) || track);
+    const sequences = project.sequences.map((sequence) => ({
+      ...sequence,
+      audioTracks: sequence.audioTracks.map((track) => audioById.get(track.id) || track)
+    }));
+
     return {
-      ...clip,
-      file: loaded.file,
-      objectUrl: loaded.objectUrl,
-      thumbnailUrl: clip.type === 'image' ? loaded.objectUrl : clip.thumbnailUrl
+      ...project,
+      mediaLibrary,
+      audioTracks,
+      sequences
     };
-  }));
-
-  const allAudioTracks = Array.from(
-    new Map(
-      [...project.audioTracks, ...project.sequences.flatMap((sequence) => sequence.audioTracks)]
-        .map((track) => [track.id, track])
-    ).values()
-  );
-  const restoredAllAudio = await Promise.all(allAudioTracks.map(async (track) => {
-    const loaded = await loadAsset(`audio:${track.id}`);
-    if (!loaded) return track;
-    return { ...track, file: loaded.file, objectUrl: loaded.objectUrl };
-  }));
-
-  const audioById = new Map(restoredAllAudio.map((track) => [track.id, track]));
-  const audioTracks = project.audioTracks.map((track) => audioById.get(track.id) || track);
-  const sequences = project.sequences.map((sequence) => ({
-    ...sequence,
-    audioTracks: sequence.audioTracks.map((track) => audioById.get(track.id) || track)
-  }));
-
-  return {
-    ...project,
-    mediaLibrary,
-    audioTracks,
-    sequences
-  };
+  } catch (error) {
+    fileCache.forEach((entry) => urlRegistry.release(entry.objectUrl));
+    fileCache.clear();
+    throw error;
+  }
 }

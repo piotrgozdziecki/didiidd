@@ -26,7 +26,7 @@ import {
   wrapSubtitleLines
 } from './timelineEngine';
 import { getRenderFrameIntervalMs } from './videoExporter';
-import { listKapiDriveProjects } from './googleDrive';
+import { listKapiDriveProjects, mapWithConcurrency } from './googleDrive';
 import { buildSubtitleLayersFromTranscription, encodeMonoPcmToWavBlob } from './audioExtractor';
 import type { AudioTrackItem, MediaClip, ProjectState, TimelineItem } from '../types/project';
 
@@ -436,6 +436,42 @@ test('video export preserves the selected 24, 30 and 60 FPS frame cadence', () =
   assert.equal(getRenderFrameIntervalMs(30), 1000 / 30);
   assert.equal(getRenderFrameIntervalMs(60), 1000 / 60);
   assert.ok(getRenderFrameIntervalMs(60) < getRenderFrameIntervalMs(30));
+});
+
+test('Google Drive media worker limits parallel downloads and preserves result order', async () => {
+  let active = 0;
+  let maximumActive = 0;
+  const results = await mapWithConcurrency(
+    Array.from({ length: 12 }, (_, index) => index),
+    3,
+    async (value) => {
+      active += 1;
+      maximumActive = Math.max(maximumActive, active);
+      await new Promise((resolve) => setTimeout(resolve, 2));
+      active -= 1;
+      return value * 2;
+    }
+  );
+
+  assert.equal(maximumActive, 3);
+  assert.deepEqual(results, Array.from({ length: 12 }, (_, index) => index * 2));
+});
+
+test('Google Drive media worker waits for in-flight downloads before rejecting', async () => {
+  let completedInFlight = 0;
+  await assert.rejects(
+    mapWithConcurrency([0, 1, 2, 3], 2, async (value) => {
+      if (value === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 2));
+        throw new Error('download failed');
+      }
+      await new Promise((resolve) => setTimeout(resolve, 8));
+      completedInFlight += 1;
+      return value;
+    }),
+    /download failed/
+  );
+  assert.equal(completedInFlight, 1);
 });
 
 test('Google Drive project listing follows every page of results', async () => {
