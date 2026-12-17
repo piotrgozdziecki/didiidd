@@ -269,6 +269,11 @@ export function ExportView({
               );
             })}
           </div>
+          <p className="text-[11px] leading-relaxed text-zinc-500">
+            Profil Master 4K renderuje pełne 3840×2160 na komputerach z odpowiednimi zasobami.
+            Na telefonach i urządzeniach z ograniczoną pamięcią rozdzielczość jest automatycznie
+            obniżana do bezpiecznego limitu 2560 px na dłuższym boku.
+          </p>
         </section>
 
         {/* Collapsible Advanced Options */}
