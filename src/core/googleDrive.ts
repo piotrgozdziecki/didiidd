@@ -434,7 +434,14 @@ export async function saveProjectToGoogleDrive(
     });
   }
 
-  for (const track of project.audioTracks) {
+  const allAudioTracks = Array.from(
+    new Map(
+      [...project.audioTracks, ...project.sequences.flatMap((sequence) => sequence.audioTracks)]
+        .map((track) => [track.id, track])
+    ).values()
+  );
+
+  for (const track of allAudioTracks) {
     const matchingClip = project.mediaLibrary.find(
       (clip) => clip.type === 'audio' &&
         ((track.mediaClipId && clip.id === track.mediaClipId) ||
@@ -562,13 +569,20 @@ export async function loadProjectFromGoogleDrive(
     };
   }));
 
-  const audioTracks = await Promise.all(project.audioTracks.map(async (track) => {
+  const allAudioTracks = Array.from(
+    new Map(
+      [...project.audioTracks, ...project.sequences.flatMap((sequence) => sequence.audioTracks)]
+        .map((track) => [track.id, track])
+    ).values()
+  );
+  const restoredAllAudio = await Promise.all(allAudioTracks.map(async (track) => {
     const loaded = await loadAsset(`audio:${track.id}`);
     if (!loaded) return track;
     return { ...track, file: loaded.file, objectUrl: loaded.objectUrl };
   }));
 
-  const audioById = new Map(audioTracks.map((track) => [track.id, track]));
+  const audioById = new Map(restoredAllAudio.map((track) => [track.id, track]));
+  const audioTracks = project.audioTracks.map((track) => audioById.get(track.id) || track);
   const sequences = project.sequences.map((sequence) => ({
     ...sequence,
     audioTracks: sequence.audioTracks.map((track) => audioById.get(track.id) || track)
