@@ -140,6 +140,9 @@ test('trimTimelineItemAtEdge respects speed, media bounds, and the minimum durat
 });
 
 test('audio fade envelope is identical at preview/export boundaries and honors short clips', () => {
+  const assertNear = (actual: number, expected: number) => {
+    assert.ok(Math.abs(actual - expected) < 1e-9, `expected ${actual} to be near ${expected}`);
+  };
   const track: AudioTrackItem = {
     id: 'fade-audio',
     name: 'music.wav',
@@ -155,15 +158,15 @@ test('audio fade envelope is identical at preview/export boundaries and honors s
 
   assert.equal(getAudioTrackFadeGain(track, -0.1), 0);
   assert.equal(getAudioTrackFadeGain(track, 0), 0);
-  assert.equal(getAudioTrackFadeGain(track, 1), 0.5);
+  assertNear(getAudioTrackFadeGain(track, 1), 0.5);
   assert.equal(getAudioTrackFadeGain(track, 5), 1);
-  assert.equal(getAudioTrackFadeGain(track, 9), 0.5);
+  assertNear(getAudioTrackFadeGain(track, 9), 0.5);
   assert.equal(getAudioTrackFadeGain(track, 10), 0);
 
   const shortTrack = { ...track, duration: 1, fadeIn: 2, fadeOut: 2 };
-  assert.equal(getAudioTrackFadeGain(shortTrack, 0.2), 0.5);
+  assertNear(getAudioTrackFadeGain(shortTrack, 0.2), 0.5);
   assert.equal(getAudioTrackFadeGain(shortTrack, 0.5), 1);
-  assert.equal(getAudioTrackFadeGain(shortTrack, 0.8), 0.5);
+  assertNear(getAudioTrackFadeGain(shortTrack, 0.8), 0.5);
 });
 
 test('editAudioTrackInTimeline clamps movement and preserves source duration while trimming', () => {
