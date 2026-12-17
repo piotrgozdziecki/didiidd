@@ -79,7 +79,7 @@ export function ClipInspector({
           <button
             type="button"
             onClick={() => setSection('basic')}
-            className={`px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
+            className={`px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap min-h-[36px] ${
               section === 'basic'
                 ? 'bg-[#23262d] text-[#43edc4] font-semibold'
                 : 'text-zinc-400 hover:text-white'
@@ -98,7 +98,7 @@ export function ClipInspector({
             }`}
           >
             <Sparkles className="w-3.5 h-3.5" />
-            <span>Przejścia i Karty</span>
+            <span>Przejścia i plansze</span>
           </button>
         </div>
 
