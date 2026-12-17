@@ -255,13 +255,20 @@ export async function renderProjectToVideo(
   const activeVideoItemsWithAudio = sortedItems.filter((item) => {
     if (item.muted) return false;
     const clip = clipMap.get(item.clipId);
-    return Boolean(clip && clip.type === 'video' && clip.objectUrl);
+    return Boolean(clip && clip.type === 'video' && clip.hasAudio && clip.objectUrl);
   });
-  const activeAudioTracks = project.audioTracks.filter((t) => !t.muted && t.objectUrl);
+  const activeAudioTracks = project.audioTracks.filter((track) => !track.muted && track.duration > 0);
+  const audioDecodeFailures: string[] = [];
+  const shouldMixAudio = activeVideoItemsWithAudio.length > 0 || activeAudioTracks.length > 0;
+
+  if (shouldMixAudio && typeof AudioContext === 'undefined') {
+    throw new Error('Ta przeglądarka nie obsługuje miksowania audio wymaganego przez ten projekt.');
+  }
 
   let audioCtx: AudioContext | null = null;
   const audioSources: AudioBufferSourceNode[] = [];
   const combinedTracks: MediaStreamTrack[] = [];
+  let audioSetupFailure: string | null = null;
 
   const renderFps = options.fps;
   let manualStream: MediaStream | null = null;
@@ -326,14 +333,33 @@ export async function renderProjectToVideo(
         }
       };
 
-      const baseStartTime = audioCtx.currentTime + 0.08;
+      // Decode all sources before the shared start point so large files do not drift out of sync.
+      for (const item of activeVideoItemsWithAudio) {
+        const clip = clipMap.get(item.clipId);
+        if (clip?.objectUrl) {
+          const buffer = await decodeUrl(clip.objectUrl);
+          if (!buffer) audioDecodeFailures.push(`dźwięk wideo: ${clip.name}`);
+        }
+      }
+      for (const track of activeAudioTracks) {
+        const buffer = await decodeUrl(track.objectUrl);
+        if (!buffer) audioDecodeFailures.push(track.name);
+      }
+
+      if (audioCtx.state !== 'running') {
+        throw new Error('Przeglądarka nie uruchomiła miksera audio. Sprawdź uprawnienia i ponów eksport.');
+      }
+      const baseStartTime = audioCtx.currentTime + 0.15;
 
       // 1. Schedule native audio for every unmuted video clip on the timeline
       for (const item of activeVideoItemsWithAudio) {
         const clip = clipMap.get(item.clipId);
         if (!clip?.objectUrl) continue;
         const audioBuf = await decodeUrl(clip.objectUrl);
-        if (!audioBuf) continue;
+        if (!audioBuf) {
+          if (clip.hasAudio) audioDecodeFailures.push(`dźwięk wideo: ${clip.name}`);
+          continue;
+        }
 
         try {
           const srcNode = audioCtx.createBufferSource();
@@ -365,7 +391,10 @@ export async function renderProjectToVideo(
       const voiceovers = activeAudioTracks.filter((t) => t.trackType === 'voiceover');
       for (const track of activeAudioTracks) {
         const audioBuf = await decodeUrl(track.objectUrl);
-        if (!audioBuf) continue;
+        if (!audioBuf) {
+          audioDecodeFailures.push(track.name);
+          continue;
+        }
 
         try {
           const srcNode = audioCtx.createBufferSource();
@@ -424,10 +453,36 @@ export async function renderProjectToVideo(
         await audioCtx.close().catch(() => {});
         audioCtx = null;
       }
-    } catch {
+    } catch (error) {
       if (audioCtx) await audioCtx.close().catch(() => {});
       audioCtx = null;
+      if (shouldMixAudio) {
+        audioSetupFailure = error instanceof Error ? error.message : 'Nie udało się przygotować miksu audio.';
+      }
     }
+  }
+
+  if (audioDecodeFailures.length > 0 || audioSetupFailure) {
+    audioSources.forEach((source) => {
+      try { source.stop(); } catch {}
+    });
+    if (audioCtx) await audioCtx.close().catch(() => {});
+    combinedTracks.forEach((track) => track.stop());
+    videoCache.forEach((video) => {
+      try {
+        video.pause();
+        video.removeAttribute('src');
+        video.load();
+      } catch {}
+    });
+    videoCache.clear();
+    imageCache.clear();
+
+    if (audioDecodeFailures.length > 0) {
+      const names = Array.from(new Set(audioDecodeFailures)).slice(0, 3).join(', ');
+      throw new Error(`Nie udało się odczytać dźwięku z: ${names}. Sprawdź kodek pliku audio/wideo i spróbuj ponownie.`);
+    }
+    throw new Error(audioSetupFailure || 'Nie udało się przygotować ścieżek audio.');
   }
 
   const finalStream = new MediaStream(combinedTracks);
