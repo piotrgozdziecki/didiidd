@@ -39,12 +39,33 @@ export interface GoogleDriveProject {
   webViewLink?: string;
 }
 
+export interface DriveMediaFile {
+  id: string;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  modifiedTime?: string;
+  thumbnailLink?: string;
+  webViewLink?: string;
+}
+
+export class DriveApiError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = 'DriveApiError';
+    this.status = status;
+  }
+}
+
 interface DriveFile {
   id: string;
   name: string;
   mimeType?: string;
   modifiedTime?: string;
   webViewLink?: string;
+  thumbnailLink?: string;
   size?: string;
   appProperties?: Record<string, string>;
 }
@@ -211,7 +232,7 @@ async function driveJson<T>(
     } catch {
       // Keep the text response for useful diagnostics.
     }
-    throw new Error(googleErrorMessage(response.status, message));
+    throw new DriveApiError(response.status, googleErrorMessage(response.status, message));
   }
 
   if (response.status === 204) return undefined as T;
@@ -226,7 +247,7 @@ async function driveBlob(fileId: string, accessToken: string): Promise<Blob> {
 
   if (!response.ok) {
     const body = await response.text().catch(() => '');
-    throw new Error(googleErrorMessage(response.status, body));
+    throw new DriveApiError(response.status, googleErrorMessage(response.status, body));
   }
   return response.blob();
 }
@@ -446,6 +467,75 @@ export async function listKapiDriveProjects(accessToken: string): Promise<Google
     modifiedTime: file.modifiedTime,
     webViewLink: file.webViewLink
   }));
+}
+
+export async function findExistingProjectFolder(
+  projectId: string,
+  accessToken: string
+): Promise<GoogleDriveProject | null> {
+  const escapedId = projectId.replace(/'/g, "\\'");
+  const query = encodeURIComponent(
+    `trashed = false and mimeType = '${FOLDER_MIME}' and appProperties has { key = 'kapiStudio' and value = 'project' } and appProperties has { key = 'kapiProjectId' and value = '${escapedId}' }`
+  );
+  const found = await driveJson<DriveListResponse>(
+    `/files?q=${query}&pageSize=1&orderBy=modifiedTime desc&fields=files(id,name,modifiedTime,webViewLink)`,
+    accessToken
+  );
+  const first = found.files?.[0];
+  if (!first) return null;
+  return {
+    id: first.id,
+    name: first.name,
+    modifiedTime: first.modifiedTime,
+    webViewLink: first.webViewLink
+  };
+}
+
+export async function trashDriveProject(folderId: string, accessToken: string): Promise<void> {
+  await driveJson<DriveFile>(`/files/${encodeURIComponent(folderId)}?fields=id`, accessToken, {
+    method: 'PATCH',
+    body: JSON.stringify({ trashed: true })
+  });
+}
+
+export async function listDriveMediaFiles(
+  accessToken: string,
+  searchQuery = ''
+): Promise<DriveMediaFile[]> {
+  const mediaFilter =
+    "trashed = false and (mimeType contains 'video/' or mimeType contains 'image/' or mimeType contains 'audio/')";
+  const cleaned = searchQuery.trim().replace(/['\\]/g, ' ').trim();
+  const query = cleaned
+    ? `${mediaFilter} and name contains '${cleaned}'`
+    : mediaFilter;
+
+  const params = new URLSearchParams({
+    q: query,
+    pageSize: '40',
+    orderBy: 'modifiedTime desc',
+    fields: 'files(id,name,mimeType,size,modifiedTime,thumbnailLink,webViewLink)'
+  });
+
+  const result = await driveJson<DriveListResponse>(`/files?${params.toString()}`, accessToken);
+  return (result.files || []).map((file) => ({
+    id: file.id,
+    name: file.name,
+    mimeType: file.mimeType || 'application/octet-stream',
+    sizeBytes: Number(file.size || 0),
+    modifiedTime: file.modifiedTime,
+    thumbnailLink: file.thumbnailLink,
+    webViewLink: file.webViewLink
+  }));
+}
+
+export async function downloadDriveMediaFile(
+  file: DriveMediaFile,
+  accessToken: string
+): Promise<File> {
+  const blob = await driveBlob(file.id, accessToken);
+  return new File([blob], file.name, {
+    type: file.mimeType || blob.type || 'application/octet-stream'
+  });
 }
 
 export async function saveProjectToGoogleDrive(

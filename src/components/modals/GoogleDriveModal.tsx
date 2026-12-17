@@ -1,28 +1,58 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, Cloud, Download, FolderOpen, LoaderCircle, LogIn, LogOut, RefreshCw, ShieldCheck, UploadCloud, X } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import type { User } from 'firebase/auth';
+import {
+  AlertCircle,
+  Cloud,
+  Download,
+  Film,
+  FolderOpen,
+  Image as ImageIcon,
+  LoaderCircle,
+  LogOut,
+  Music,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  Trash2,
+  UploadCloud,
+  X
+} from 'lucide-react';
 import type { ProjectState } from '../../types/project';
 import {
-  fetchGoogleIdentity,
-  GOOGLE_OAUTH_CLIENT_ID,
-  isGoogleDriveConfigured,
+  downloadDriveMediaFile,
+  DriveApiError,
+  findExistingProjectFolder,
+  listDriveMediaFiles,
   listKapiDriveProjects,
-  loadGoogleIdentityScript,
   loadProjectFromGoogleDrive,
-  requestGoogleDriveAccessToken,
   saveProjectToGoogleDrive,
-  type GoogleDriveProject,
-  type GoogleIdentity
+  trashDriveProject,
+  type DriveMediaFile,
+  type GoogleDriveProject
 } from '../../core/googleDrive';
+import {
+  googleSignIn,
+  initAuth,
+  invalidateAccessToken,
+  logout
+} from '../../core/googleDriveAuth';
+import { ConfirmModal } from '../common/ConfirmModal';
 
 interface GoogleDriveModalProps {
   isOpen: boolean;
   onClose: () => void;
   project: ProjectState;
   onImportProject: (project: ProjectState) => Promise<void>;
+  onImportMediaFiles: (files: File[]) => Promise<void>;
 }
 
-type BusyAction = 'connect' | 'save' | 'refresh' | 'load' | null;
+type DriveSectionTab = 'projects' | 'media';
+type BusyAction = 'save' | 'refresh-projects' | 'load' | 'delete-project' | 'refresh-media' | 'import-media' | null;
 
+type PendingConfirm =
+  | { kind: 'overwrite'; existingName: string }
+  | { kind: 'trash'; project: GoogleDriveProject }
+  | null;
 
 function formatDate(value?: string): string {
   if (!value) return 'Data nieznana';
@@ -32,169 +62,349 @@ function formatDate(value?: string): string {
     : date.toLocaleString('pl-PL', { dateStyle: 'medium', timeStyle: 'short' });
 }
 
+function formatFileSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '';
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${bytes} B`;
+}
+
+function GoogleSignInButton({
+  onClick,
+  disabled,
+  loading
+}: {
+  onClick: () => void;
+  disabled: boolean;
+  loading: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className="gsi-material-button"
+    >
+      <div className="gsi-material-button-state" />
+      <div className="gsi-material-button-content-wrapper">
+        <div className="gsi-material-button-icon">
+          <svg
+            version="1.1"
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 48 48"
+            style={{ display: 'block' }}
+          >
+            <path
+              fill="#EA4335"
+              d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
+            />
+            <path
+              fill="#4285F4"
+              d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
+            />
+            <path
+              fill="#FBBC05"
+              d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
+            />
+            <path
+              fill="#34A853"
+              d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
+            />
+            <path fill="none" d="M0 0h48v48H0z" />
+          </svg>
+        </div>
+        <span className="gsi-material-button-contents">
+          {loading ? 'Łączenie...' : 'Sign in with Google'}
+        </span>
+        <span style={{ display: 'none' }}>Sign in with Google</span>
+      </div>
+    </button>
+  );
+}
+
 export function GoogleDriveModal({
   isOpen,
   onClose,
   project,
-  onImportProject
+  onImportProject,
+  onImportMediaFiles
 }: GoogleDriveModalProps) {
-  const configured = useMemo(() => isGoogleDriveConfigured(), []);
-  const [scriptReady, setScriptReady] = useState(false);
-  const [scriptError, setScriptError] = useState('');
-  const [accessToken, setAccessToken] = useState('');
-  const [tokenExpiresAt, setTokenExpiresAt] = useState(0);
-  const [identity, setIdentity] = useState<GoogleIdentity | null>(null);
+  const [isCheckingAuth, setIsCheckingAuth] = useState(true);
+  const [needsAuth, setNeedsAuth] = useState(true);
+  const [token, setToken] = useState<string | null>(null);
+  const [user, setUser] = useState<User | null>(null);
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
+
+  const [sectionTab, setSectionTab] = useState<DriveSectionTab>('projects');
   const [savedProjects, setSavedProjects] = useState<GoogleDriveProject[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState('');
+  const [mediaFiles, setMediaFiles] = useState<DriveMediaFile[]>([]);
+  const [mediaSearch, setMediaSearch] = useState('');
+  const [loadingProjects, setLoadingProjects] = useState(false);
+  const [loadingMedia, setLoadingMedia] = useState(false);
+  const [importingFileId, setImportingFileId] = useState<string | null>(null);
+
   const [busy, setBusy] = useState<BusyAction>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm>(null);
 
   useEffect(() => {
-    if (!isOpen || !configured) return;
-    let active = true;
-    setScriptReady(false);
-    setScriptError('');
-    loadGoogleIdentityScript()
-      .then(() => {
-        if (active) setScriptReady(true);
-      })
-      .catch((reason: unknown) => {
-        if (active) setScriptError(reason instanceof Error ? reason.message : 'Nie udało się przygotować logowania Google.');
-      });
-    return () => {
-      active = false;
-    };
-  }, [isOpen, configured]);
+    const unsubscribe = initAuth(
+      (signedInUser, accessToken) => {
+        setUser(signedInUser);
+        setToken(accessToken);
+        setNeedsAuth(false);
+        setIsCheckingAuth(false);
+      },
+      () => {
+        setUser(null);
+        setToken(null);
+        setNeedsAuth(true);
+        setIsCheckingAuth(false);
+      }
+    );
+    return unsubscribe;
+  }, []);
+
+  const handleApiError = useCallback((reason: unknown, fallbackMessage: string) => {
+    if (reason instanceof DriveApiError && reason.status === 401) {
+      invalidateAccessToken();
+      setToken(null);
+      setNeedsAuth(true);
+      setAuthNotice('Sesja Google wygasła. Zaloguj się ponownie, aby uzyskać dostęp do Dysku Google.');
+      setError('');
+      return;
+    }
+    setError(reason instanceof Error ? reason.message : fallbackMessage);
+  }, []);
+
+  const fetchProjects = useCallback(
+    async (accessToken: string) => {
+      setLoadingProjects(true);
+      try {
+        const projects = await listKapiDriveProjects(accessToken);
+        setSavedProjects(projects);
+        setSelectedProjectId((current) =>
+          current && projects.some((entry) => entry.id === current)
+            ? current
+            : projects[0]?.id || ''
+        );
+      } finally {
+        setLoadingProjects(false);
+      }
+    },
+    []
+  );
+
+  const fetchMedia = useCallback(async (accessToken: string, query = '') => {
+    setLoadingMedia(true);
+    try {
+      const files = await listDriveMediaFiles(accessToken, query);
+      setMediaFiles(files);
+    } finally {
+      setLoadingMedia(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (!isOpen) return;
     setError('');
     setNotice('');
-  }, [isOpen]);
-
-  const requireValidToken = (): string => {
-    if (!accessToken || Date.now() >= tokenExpiresAt) {
-      setAccessToken('');
-      setIdentity(null);
-      throw new Error('Sesja Google wygasła. Połącz konto ponownie.');
+    if (!needsAuth && token) {
+      void fetchProjects(token).catch((reason) =>
+        handleApiError(reason, 'Nie udało się pobrać listy projektów z Dysku Google.')
+      );
+      if (sectionTab === 'media') {
+        void fetchMedia(token, mediaSearch).catch((reason) =>
+          handleApiError(reason, 'Nie udało się pobrać listy plików multimedialnych z Dysku Google.')
+        );
+      }
     }
-    return accessToken;
-  };
+  }, [isOpen, needsAuth, token, sectionTab, fetchProjects, fetchMedia, handleApiError]);
 
-  const refreshProjects = async (token = requireValidToken()) => {
-    const projects = await listKapiDriveProjects(token);
-    setSavedProjects(projects);
-    setSelectedProjectId((current) =>
-      current && projects.some((entry) => entry.id === current)
-        ? current
-        : projects[0]?.id || ''
-    );
-    return projects;
-  };
-
-  const handleConnect = async () => {
-    if (!GOOGLE_OAUTH_CLIENT_ID || !scriptReady) return;
-    setBusy('connect');
+  const handleLogin = async () => {
+    setIsLoggingIn(true);
+    setAuthNotice(null);
     setError('');
     setNotice('');
     try {
-      const session = await requestGoogleDriveAccessToken(GOOGLE_OAUTH_CLIENT_ID);
-      setAccessToken(session.accessToken);
-      setTokenExpiresAt(session.expiresAt);
-      let account: GoogleIdentity | null = null;
-      try {
-        account = await fetchGoogleIdentity(session.accessToken);
-      } catch {
-        // Drive access can still work if profile information is temporarily unavailable.
-      }
-      setIdentity(account);
-      const projects = await listKapiDriveProjects(session.accessToken);
-      setSavedProjects(projects);
-      setSelectedProjectId(projects[0]?.id || '');
-      setNotice('Konto Google zostało połączone. Możesz teraz zapisywać i otwierać projekty.');
+      const result = await googleSignIn();
+      setToken(result.accessToken);
+      setUser(result.user);
+      setNeedsAuth(false);
+      await fetchProjects(result.accessToken);
+      setNotice('Połączono z Dyskiem Google. Możesz teraz zapisywać projekty i importować media.');
     } catch (reason) {
-      setAccessToken('');
-      setIdentity(null);
-      setError(reason instanceof Error ? reason.message : 'Nie udało się połączyć z Dyskiem Google.');
+      setAuthNotice(
+        reason instanceof Error && reason.message
+          ? reason.message
+          : 'Logowanie zostało anulowane lub zablokowane. Zezwól na wyskakujące okna i spróbuj ponownie.'
+      );
     } finally {
-      setBusy(null);
+      setIsLoggingIn(false);
     }
   };
 
-  const handleDisconnect = () => {
-    // Revoke the current grant where the Google Identity Services runtime supports it.
-    if (accessToken) {
-      try {
-        window.google?.accounts.oauth2.revoke?.(accessToken, () => {});
-      } catch {
-        // Clearing the in-memory session still disconnects this app instance.
-      }
-    }
-    // Access tokens live only in component memory and are never written to browser storage.
-    setAccessToken('');
-    setTokenExpiresAt(0);
-    setIdentity(null);
+  const handleLogout = async () => {
+    await logout();
+    setUser(null);
+    setToken(null);
+    setNeedsAuth(true);
     setSavedProjects([]);
     setSelectedProjectId('');
-    setNotice('Odłączono konto Google w tej sesji.');
+    setMediaFiles([]);
+    setNotice('');
     setError('');
+    setAuthNotice('Wylogowano z konta Google.');
   };
 
-  const handleSave = async () => {
+  const executeSave = async () => {
+    if (!token) {
+      setNeedsAuth(true);
+      return;
+    }
     setBusy('save');
     setError('');
     setNotice('');
     try {
-      const token = requireValidToken();
       const saved = await saveProjectToGoogleDrive(project, token);
-      await refreshProjects(token);
+      await fetchProjects(token);
       setSelectedProjectId(saved.id);
-      setNotice(`Zapisano „${project.name}” wraz z powiązanymi plikami multimedialnymi.`);
+      setNotice(`Zapisano „${project.name}” wraz z plikami multimedialnymi na Dysku Google.`);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Nie udało się zapisać projektu na Dysku Google.');
+      handleApiError(reason, 'Nie udało się zapisać projektu na Dysku Google.');
     } finally {
       setBusy(null);
     }
   };
 
-  const handleRefresh = async () => {
-    setBusy('refresh');
+  const handleSaveClick = async () => {
+    if (!token) {
+      setNeedsAuth(true);
+      return;
+    }
+    setBusy('save');
     setError('');
     setNotice('');
     try {
-      await refreshProjects();
-      setNotice('Lista projektów została odświeżona.');
+      const existing = await findExistingProjectFolder(project.id, token);
+      if (existing) {
+        setBusy(null);
+        setPendingConfirm({
+          kind: 'overwrite',
+          existingName: existing.name.replace(/^Kapi-Studio — /, '')
+        });
+        return;
+      }
+      const saved = await saveProjectToGoogleDrive(project, token);
+      await fetchProjects(token);
+      setSelectedProjectId(saved.id);
+      setNotice(`Zapisano nowy projekt „${project.name}” na Dysku Google.`);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Nie udało się pobrać listy projektów.');
+      handleApiError(reason, 'Nie udało się zapisać projektu na Dysku Google.');
     } finally {
       setBusy(null);
     }
   };
 
-  const handleLoad = async () => {
-    if (!selectedProjectId) return;
-    const selected = savedProjects.find((entry) => entry.id === selectedProjectId);
+  const handleRefreshProjects = async () => {
+    if (!token) {
+      setNeedsAuth(true);
+      return;
+    }
+    setBusy('refresh-projects');
+    setError('');
+    setNotice('');
+    try {
+      await fetchProjects(token);
+      setNotice('Lista projektów została odświeżona.');
+    } catch (reason) {
+      handleApiError(reason, 'Nie udało się pobrać listy projektów.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleLoadProject = async () => {
+    if (!selectedProjectId || !token) return;
     setBusy('load');
     setError('');
     setNotice('');
     try {
-      const token = requireValidToken();
       const loaded = await loadProjectFromGoogleDrive(selectedProjectId, token);
       await onImportProject(loaded);
-      setNotice(`Wczytano „${loaded.name}”. Bieżący projekt został zastąpiony w edytorze.`);
       onClose();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Nie udało się wczytać projektu z Dysku Google.');
+      handleApiError(reason, 'Nie udało się wczytać projektu z Dysku Google.');
     } finally {
+      setBusy(null);
+    }
+  };
+
+  const executeTrashProject = async (target: GoogleDriveProject) => {
+    if (!token) {
+      setNeedsAuth(true);
+      return;
+    }
+    setBusy('delete-project');
+    setError('');
+    setNotice('');
+    try {
+      await trashDriveProject(target.id, token);
+      await fetchProjects(token);
+      setNotice(`Przeniesiono kopię „${target.name.replace(/^Kapi-Studio — /, '')}” do kosza na Dysku Google.`);
+    } catch (reason) {
+      handleApiError(reason, 'Nie udało się usunąć projektu z Dysku Google.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleSearchMedia = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!token) {
+      setNeedsAuth(true);
+      return;
+    }
+    setBusy('refresh-media');
+    setError('');
+    try {
+      await fetchMedia(token, mediaSearch);
+    } catch (reason) {
+      handleApiError(reason, 'Nie udało się wyszukać plików na Dysku Google.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleImportDriveMedia = async (file: DriveMediaFile) => {
+    if (!token) {
+      setNeedsAuth(true);
+      return;
+    }
+    setBusy('import-media');
+    setImportingFileId(file.id);
+    setError('');
+    setNotice('');
+    try {
+      const downloaded = await downloadDriveMediaFile(file, token);
+      await onImportMediaFiles([downloaded]);
+      setNotice(`Zaimportowano „${file.name}” z Dysku Google do osi czasu.`);
+      onClose();
+    } catch (reason) {
+      handleApiError(reason, `Nie udało się pobrać pliku „${file.name}” z Dysku Google.`);
+    } finally {
+      setImportingFileId(null);
       setBusy(null);
     }
   };
 
   if (!isOpen) return null;
 
-  const connected = Boolean(accessToken && Date.now() < tokenExpiresAt);
   const isBusy = busy !== null;
+  const selectedProject = savedProjects.find((entry) => entry.id === selectedProjectId) || null;
 
   return (
     <div
@@ -205,7 +415,7 @@ export function GoogleDriveModal({
       onClick={onClose}
     >
       <div
-        className="flex max-h-[min(88dvh,780px)] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#15171B] shadow-2xl"
+        className="flex max-h-[min(90dvh,780px)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#15171B] shadow-2xl"
         onClick={(event) => event.stopPropagation()}
       >
         <header className="flex shrink-0 items-center justify-between border-b border-white/[0.08] px-4 py-4 sm:px-5">
@@ -215,192 +425,407 @@ export function GoogleDriveModal({
             </div>
             <div className="min-w-0">
               <h2 className="truncate text-base font-bold text-white">Dysk Google</h2>
-              <p className="text-xs text-zinc-400">Kopie projektów i przywracanie materiałów</p>
+              <p className="text-xs text-zinc-400">
+                Projekty w chmurze i import filmów, zdjęć oraz muzyki z Dysku
+              </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Zamknij okno Dysku Google"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-zinc-400 hover:bg-white/[0.06] hover:text-white"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-zinc-400 hover:bg-white/[0.06] hover:text-white cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
         </header>
 
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
-          {!configured ? (
-            <section className="space-y-3 rounded-xl border border-amber-400/20 bg-amber-400/[0.06] p-4">
-              <div className="flex items-start gap-2.5">
-                <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" />
-                <div>
-                  <h3 className="text-sm font-semibold text-white">Wymagana konfiguracja OAuth</h3>
-                  <p className="mt-1 text-xs leading-relaxed text-zinc-300">
-                    Nie udało się odczytać identyfikatora OAuth. Sprawdź konfigurację aplikacji i ponów wdrożenie.
-                  </p>
-                </div>
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-5 custom-scrollbar">
+          {isCheckingAuth ? (
+            <div className="flex flex-col items-center justify-center gap-3 py-12 text-center">
+              <LoaderCircle className="h-7 w-7 animate-spin text-[#D5D8DE]" />
+              <p className="text-xs text-zinc-400">Sprawdzanie połączenia z Google...</p>
+            </div>
+          ) : needsAuth ? (
+            <section className="rounded-xl border border-white/[0.08] bg-[#090A0C] p-6 text-center space-y-4">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#202328] text-[#F2F3F5]">
+                <Cloud className="h-6 w-6" />
               </div>
-              <ol className="list-decimal space-y-1.5 pl-5 text-xs leading-relaxed text-zinc-300">
-                <li>W Google Cloud utwórz projekt i włącz Google Drive API.</li>
-                <li>Skonfiguruj ekran zgody OAuth i utwórz klienta typu „Aplikacja internetowa”.</li>
-                <li>Dodaj do autoryzowanych źródeł JavaScript: <code className="rounded bg-black/30 px-1">https://piotrgozdziecki.github.io</code>.</li>
-                <li>W repozytorium GitHub dodaj zmienną Actions <code className="rounded bg-black/30 px-1">VITE_GOOGLE_CLIENT_ID</code> z otrzymanym Client ID i uruchom ponowne wdrożenie.</li>
-              </ol>
-              <a
-                href="https://console.cloud.google.com/apis/credentials"
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex min-h-9 items-center rounded-lg border border-white/10 bg-[#202328] px-3 text-xs font-semibold text-[#F2F3F5] hover:bg-[#2A2D32]"
-              >
-                Otwórz Google Cloud Console
-              </a>
+              <div className="space-y-1.5 max-w-md mx-auto">
+                <h3 className="text-base font-bold text-white">Połącz Kapi-Studio z Dyskiem Google</h3>
+                <p className="text-xs leading-relaxed text-zinc-400">
+                  Zaloguj się przez Google, aby zapisywać i otwierać projekty montażowe w chmurze oraz
+                  importować materiały wideo, zdjęcia i audio bezpośrednio ze swojego Dysku Google.
+                </p>
+              </div>
+
+              <div className="flex justify-center pt-1">
+                <GoogleSignInButton
+                  onClick={handleLogin}
+                  disabled={isLoggingIn}
+                  loading={isLoggingIn}
+                />
+              </div>
+
+              {authNotice && (
+                <div
+                  role="alert"
+                  className="mx-auto max-w-md flex items-start gap-2 rounded-lg border border-amber-400/25 bg-amber-400/[0.08] p-3 text-left text-xs text-amber-200"
+                >
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{authNotice}</span>
+                </div>
+              )}
             </section>
           ) : (
             <>
-              <section className="rounded-xl border border-white/[0.08] bg-[#090A0C] p-4">
-                {connected ? (
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex min-w-0 items-center gap-2.5">
+              <section className="rounded-xl border border-white/[0.08] bg-[#090A0C] p-3.5 sm:p-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    {user?.photoURL ? (
+                      <img
+                        src={user.photoURL}
+                        alt={user.displayName || 'Konto Google'}
+                        referrerPolicy="no-referrer"
+                        className="h-9 w-9 shrink-0 rounded-full object-cover border border-white/15"
+                      />
+                    ) : (
                       <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#D5D8DE]/15 text-[#F2F3F5]">
                         <ShieldCheck className="h-4 w-4" />
                       </div>
-                      <div className="min-w-0">
-                        <p className="text-xs font-semibold text-white">Połączono z Google</p>
-                        <p className="truncate text-[11px] text-zinc-400">{identity?.email || 'Konto Google'}</p>
-                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-semibold text-white">
+                        {user?.displayName || 'Połączono z Google'}
+                      </p>
+                      <p className="truncate text-[11px] text-zinc-400">
+                        {user?.email || 'Aktywna sesja Dysku Google'}
+                      </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={handleDisconnect}
-                      disabled={isBusy}
-                      className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-white/10 px-3 text-xs text-zinc-300 hover:bg-white/[0.05] disabled:opacity-50"
-                    >
-                      <LogOut className="h-3.5 w-3.5" /> Odłącz
-                    </button>
                   </div>
-                ) : (
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div>
-                      <p className="text-sm font-semibold text-white">Połącz swoje konto Google</p>
-                      <p className="mt-1 text-xs text-zinc-400">Google poprosi o dostęp do plików tworzonych przez Kapi-Studio.</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleConnect}
-                      disabled={!scriptReady || isBusy}
-                      className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-[#D5D8DE] px-4 text-xs font-bold text-[#08090B] hover:bg-[#F2F3F5] disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      {busy === 'connect' ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
-                      {scriptReady ? 'Zaloguj przez Google' : 'Przygotowuję logowanie…'}
-                    </button>
-                  </div>
-                )}
-                {scriptError && <p className="mt-2 text-xs text-rose-300">{scriptError}</p>}
+                  <button
+                    type="button"
+                    onClick={() => void handleLogout()}
+                    disabled={isBusy}
+                    className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-white/10 px-3 text-xs text-zinc-300 hover:bg-white/[0.05] disabled:opacity-50 cursor-pointer"
+                  >
+                    <LogOut className="h-3.5 w-3.5" /> Wyloguj
+                  </button>
+                </div>
               </section>
 
-              {connected && (
+              <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-white/[0.08] bg-[#090A0C] p-1">
+                <button
+                  type="button"
+                  onClick={() => setSectionTab('projects')}
+                  className={`min-h-9 rounded-lg px-3 text-xs font-semibold transition-colors cursor-pointer ${
+                    sectionTab === 'projects'
+                      ? 'bg-[#D5D8DE] text-[#08090B]'
+                      : 'text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  Projekty Kapi-Studio
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSectionTab('media')}
+                  className={`min-h-9 rounded-lg px-3 text-xs font-semibold transition-colors cursor-pointer ${
+                    sectionTab === 'media'
+                      ? 'bg-[#D5D8DE] text-[#08090B]'
+                      : 'text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  Import mediów z Dysku
+                </button>
+              </div>
+
+              {sectionTab === 'projects' ? (
                 <>
-                  <section className="space-y-2 rounded-xl border border-white/[0.08] bg-[#090A0C] p-4">
+                  <section className="space-y-3 rounded-xl border border-white/[0.08] bg-[#090A0C] p-4">
                     <div className="flex items-start gap-3">
                       <UploadCloud className="mt-0.5 h-5 w-5 shrink-0 text-[#F2F3F5]" />
                       <div className="min-w-0 flex-1">
                         <h3 className="text-sm font-semibold text-white">Zapisz bieżący projekt</h3>
                         <p className="mt-1 text-xs leading-relaxed text-zinc-400">
-                          Zapis obejmuje strukturę osi czasu, napisy, ustawienia oraz multimedia projektu. Kolejne zapisy aktualizują tę samą kopię.
+                          Przesyła oś czasu, napisy, ustawienia oraz multimedia do folderu projektu na Dysku Google.
                         </p>
-                        <p className="mt-2 truncate text-[11px] text-zinc-500">Projekt: {project.name}</p>
+                        <p className="mt-1.5 truncate text-[11px] text-zinc-500">
+                          Projekt: {project.name}
+                        </p>
                       </div>
                     </div>
                     <button
                       type="button"
-                      onClick={handleSave}
+                      onClick={() => void handleSaveClick()}
                       disabled={isBusy}
-                      className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#D5D8DE] px-4 text-xs font-bold text-[#08090B] hover:bg-[#F2F3F5] disabled:cursor-not-allowed disabled:opacity-50"
+                      className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#D5D8DE] px-4 text-xs font-bold text-[#08090B] hover:bg-[#F2F3F5] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
                     >
-                      {busy === 'save' ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <UploadCloud className="h-4 w-4" />}
+                      {busy === 'save' ? (
+                        <LoaderCircle className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <UploadCloud className="h-4 w-4" />
+                      )}
                       Zapisz projekt na Dysku
                     </button>
                   </section>
 
-                  <section className="space-y-2 rounded-xl border border-white/[0.08] bg-[#090A0C] p-4">
+                  <section className="space-y-3 rounded-xl border border-white/[0.08] bg-[#090A0C] p-4">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <FolderOpen className="h-4 w-4 text-[#F2F3F5]" />
-                        <h3 className="text-sm font-semibold text-white">Projekty Kapi-Studio</h3>
+                        <h3 className="text-sm font-semibold text-white">Zapisane projekty</h3>
                       </div>
                       <button
                         type="button"
-                        onClick={handleRefresh}
-                        disabled={isBusy}
+                        onClick={() => void handleRefreshProjects()}
+                        disabled={isBusy || loadingProjects}
                         aria-label="Odśwież listę projektów"
                         title="Odśwież"
-                        className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-400 hover:bg-white/[0.06] hover:text-white disabled:opacity-50"
+                        className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-400 hover:bg-white/[0.06] hover:text-white disabled:opacity-50 cursor-pointer"
                       >
-                        {busy === 'refresh' ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+                        <RefreshCw
+                          className={`h-4 w-4 ${
+                            busy === 'refresh-projects' || loadingProjects ? 'animate-spin' : ''
+                          }`}
+                        />
                       </button>
                     </div>
 
-                    {savedProjects.length === 0 ? (
-                      <p className="py-4 text-center text-xs text-zinc-500">Brak zapisanych projektów. Zapisz bieżący, aby pojawił się na liście.</p>
+                    {loadingProjects ? (
+                      <div className="space-y-2 py-1">
+                        {[0, 1, 2].map((skeleton) => (
+                          <div
+                            key={skeleton}
+                            className="h-12 w-full animate-pulse rounded-lg bg-[#15171B]"
+                          />
+                        ))}
+                      </div>
+                    ) : savedProjects.length === 0 ? (
+                      <p className="py-5 text-center text-xs text-zinc-500">
+                        Brak zapisanych projektów na Dysku Google. Zapisz bieżący projekt powyżej.
+                      </p>
                     ) : (
-                      <div className="max-h-52 space-y-1.5 overflow-y-auto">
+                      <div className="max-h-52 space-y-1.5 overflow-y-auto custom-scrollbar">
                         {savedProjects.map((entry) => (
                           <button
                             key={entry.id}
                             type="button"
                             onClick={() => setSelectedProjectId(entry.id)}
                             aria-pressed={selectedProjectId === entry.id}
-                            className={`w-full rounded-lg border px-3 py-2.5 text-left transition-colors ${
+                            className={`w-full rounded-lg border px-3 py-2.5 text-left transition-colors cursor-pointer ${
                               selectedProjectId === entry.id
                                 ? 'border-[#D5D8DE]/70 bg-[#D5D8DE]/10'
                                 : 'border-white/[0.06] bg-[#15171B] hover:bg-[#202328]'
                             }`}
                           >
-                            <span className="block truncate text-xs font-semibold text-white">{entry.name.replace(/^Kapi-Studio — /, '')}</span>
-                            <span className="mt-0.5 block text-[10px] text-zinc-500">{formatDate(entry.modifiedTime)}</span>
+                            <span className="block truncate text-xs font-semibold text-white">
+                              {entry.name.replace(/^Kapi-Studio — /, '')}
+                            </span>
+                            <span className="mt-0.5 block text-[10px] text-zinc-500">
+                              {formatDate(entry.modifiedTime)}
+                            </span>
                           </button>
                         ))}
                       </div>
                     )}
 
-                    <button
-                      type="button"
-                      onClick={handleLoad}
-                      disabled={!selectedProjectId || isBusy}
-                      className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-[#D5D8DE]/40 bg-[#D5D8DE]/10 px-4 text-xs font-semibold text-white hover:bg-[#D5D8DE]/20 disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      {busy === 'load' ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-                      Wczytaj wybrany projekt
-                    </button>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void handleLoadProject()}
+                        disabled={!selectedProjectId || isBusy}
+                        className="inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-lg border border-[#D5D8DE]/40 bg-[#D5D8DE]/10 px-4 text-xs font-semibold text-white hover:bg-[#D5D8DE]/20 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                      >
+                        {busy === 'load' ? (
+                          <LoaderCircle className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Download className="h-4 w-4" />
+                        )}
+                        Wczytaj wybrany projekt
+                      </button>
+
+                      {selectedProject && (
+                        <button
+                          type="button"
+                          onClick={() => setPendingConfirm({ kind: 'trash', project: selectedProject })}
+                          disabled={isBusy}
+                          aria-label="Usuń wybrany projekt z Dysku Google"
+                          className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3.5 text-xs font-semibold text-rose-200 hover:bg-rose-500/20 disabled:opacity-40 cursor-pointer"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                          <span>Usuń</span>
+                        </button>
+                      )}
+                    </div>
                   </section>
                 </>
+              ) : (
+                <section className="space-y-3 rounded-xl border border-white/[0.08] bg-[#090A0C] p-4">
+                  <form onSubmit={(e) => void handleSearchMedia(e)} className="flex gap-2">
+                    <div className="relative flex-1">
+                      <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
+                      <input
+                        type="text"
+                        value={mediaSearch}
+                        onChange={(e) => setMediaSearch(e.target.value)}
+                        placeholder="Szukaj wideo, zdjęć lub audio na Dysku..."
+                        aria-label="Szukaj plików na Dysku Google"
+                        className="h-9 w-full rounded-lg border border-white/10 bg-[#15171B] pl-9 pr-3 text-xs text-white placeholder:text-zinc-500 focus:border-[#D5D8DE] focus:outline-none"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={isBusy || loadingMedia}
+                      className="inline-flex h-9 items-center justify-center rounded-lg border border-white/10 bg-[#202328] px-3 text-xs font-semibold text-zinc-200 hover:bg-[#2A2D32] cursor-pointer"
+                    >
+                      Szukaj
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleSearchMedia()}
+                      disabled={isBusy || loadingMedia}
+                      aria-label="Odśwież media z Dysku"
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-[#202328] text-zinc-300 hover:bg-[#2A2D32] hover:text-white cursor-pointer"
+                    >
+                      <RefreshCw className={`h-3.5 w-3.5 ${loadingMedia ? 'animate-spin' : ''}`} />
+                    </button>
+                  </form>
+
+                  {loadingMedia ? (
+                    <div className="space-y-2 py-1">
+                      {[0, 1, 2, 3].map((skeleton) => (
+                        <div
+                          key={skeleton}
+                          className="h-14 w-full animate-pulse rounded-lg bg-[#15171B]"
+                        />
+                      ))}
+                    </div>
+                  ) : mediaFiles.length === 0 ? (
+                    <p className="py-6 text-center text-xs text-zinc-500">
+                      Nie znaleziono pasujących plików wideo, zdjęć ani audio na Twoim Dysku Google.
+                    </p>
+                  ) : (
+                    <div className="max-h-72 space-y-2 overflow-y-auto custom-scrollbar">
+                      {mediaFiles.map((file) => {
+                        const isVideo = file.mimeType.startsWith('video/');
+                        const isAudio = file.mimeType.startsWith('audio/');
+                        const Icon = isVideo ? Film : isAudio ? Music : ImageIcon;
+                        const isImportingThis = importingFileId === file.id;
+
+                        return (
+                          <div
+                            key={file.id}
+                            className="flex items-center justify-between gap-3 rounded-lg border border-white/[0.06] bg-[#15171B] px-3 py-2.5"
+                          >
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              {file.thumbnailLink ? (
+                                <img
+                                  src={file.thumbnailLink}
+                                  alt={file.name}
+                                  referrerPolicy="no-referrer"
+                                  className="h-10 w-14 shrink-0 rounded object-cover bg-black"
+                                />
+                              ) : (
+                                <div className="flex h-10 w-14 shrink-0 items-center justify-center rounded bg-[#202328] text-zinc-300">
+                                  <Icon className="h-4 w-4" />
+                                </div>
+                              )}
+                              <div className="min-w-0">
+                                <p className="truncate text-xs font-semibold text-white">{file.name}</p>
+                                <p className="truncate text-[10px] text-zinc-500">
+                                  {[formatFileSize(file.sizeBytes), formatDate(file.modifiedTime)]
+                                    .filter(Boolean)
+                                    .join(' · ')}
+                                </p>
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => void handleImportDriveMedia(file)}
+                              disabled={isBusy}
+                              className="inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-lg bg-[#D5D8DE] px-3 text-xs font-bold text-[#08090B] hover:bg-[#F2F3F5] disabled:opacity-50 cursor-pointer"
+                            >
+                              {isImportingThis ? (
+                                <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <Download className="h-3.5 w-3.5" />
+                              )}
+                              <span>Importuj</span>
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
               )}
             </>
           )}
 
           {error && (
-            <div role="alert" className="flex items-start gap-2 rounded-lg border border-rose-500/25 bg-rose-500/[0.08] p-3 text-xs text-rose-200">
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-lg border border-rose-500/25 bg-rose-500/[0.08] p-3 text-xs text-rose-200"
+            >
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>{error}</span>
             </div>
           )}
           {notice && (
-            <p role="status" className="rounded-lg border border-[#D5D8DE]/20 bg-[#D5D8DE]/[0.07] p-3 text-xs text-[#D5D8DE]">
+            <p
+              role="status"
+              className="rounded-lg border border-[#D5D8DE]/20 bg-[#D5D8DE]/[0.07] p-3 text-xs text-[#D5D8DE]"
+            >
               {notice}
             </p>
           )}
-
-          <p className="text-[11px] leading-relaxed text-zinc-500">
-            Kapi-Studio prosi wyłącznie o zakres <code>drive.file</code>. Token jest przechowywany w pamięci bieżącej sesji; po jego wygaśnięciu połącz konto ponownie.
-          </p>
         </div>
 
         <footer className="flex shrink-0 justify-end border-t border-white/[0.08] px-4 py-3 sm:px-5">
-          <button type="button" onClick={onClose} className="min-h-9 rounded-lg px-4 text-xs font-semibold text-zinc-300 hover:bg-white/[0.06] hover:text-white">
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-9 rounded-lg px-4 text-xs font-semibold text-zinc-300 hover:bg-white/[0.06] hover:text-white cursor-pointer"
+          >
             Zamknij
           </button>
         </footer>
       </div>
+
+      <ConfirmModal
+        isOpen={pendingConfirm !== null}
+        title={
+          pendingConfirm?.kind === 'overwrite'
+            ? 'Nadpisać kopię projektu na Dysku Google?'
+            : 'Usunąć projekt z Dysku Google?'
+        }
+        message={
+          pendingConfirm?.kind === 'overwrite'
+            ? `Na Twoim Dysku Google istnieje już zapisana kopia projektu „${pendingConfirm.existingName}”. Czy zaktualizować ją bieżącą wersją osi czasu i plików?`
+            : pendingConfirm?.kind === 'trash'
+            ? `Czy na pewno przenieść folder projektu „${pendingConfirm.project.name.replace(
+                /^Kapi-Studio — /,
+                ''
+              )}” wraz z zapisanymi plikami do kosza na Dysku Google?`
+            : ''
+        }
+        confirmLabel={
+          pendingConfirm?.kind === 'overwrite' ? 'Nadpisz kopię' : 'Przenieś do kosza'
+        }
+        destructive={pendingConfirm?.kind === 'trash'}
+        onCancel={() => setPendingConfirm(null)}
+        onConfirm={() => {
+          const action = pendingConfirm;
+          setPendingConfirm(null);
+          if (!action) return;
+          if (action.kind === 'overwrite') {
+            void executeSave();
+          } else {
+            void executeTrashProject(action.project);
+          }
+        }}
+      />
     </div>
   );
 }

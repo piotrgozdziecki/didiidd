@@ -459,6 +459,7 @@ export function StudioApp() {
           await replaceEntireProject(loadedProject);
           toast.showSuccess(`Wczytano projekt „${loadedProject.name}” z Dysku Google oraz zapisano jego pliki lokalnie.`);
         }}
+        onImportMediaFiles={handleImportFiles}
       />
     </>
   );

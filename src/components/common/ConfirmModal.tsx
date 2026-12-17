@@ -29,7 +29,7 @@ export function ConfirmModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="confirm-modal-title"
-      className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-fade-in"
+      className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-fade-in"
     >
       <div className="w-full max-w-md bg-[#15171B] border border-white/12 rounded-2xl p-5 shadow-2xl space-y-4">
         <div className="flex items-start justify-between gap-3">
