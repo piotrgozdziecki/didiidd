@@ -27,7 +27,13 @@ import {
   wrapSubtitleLines
 } from './timelineEngine';
 import { getRenderFrameIntervalMs } from './videoExporter';
-import { hasGoogleDriveFileScope, listKapiDriveProjects, mapWithConcurrency } from './googleDrive';
+import {
+  DriveApiError,
+  listDriveMediaFiles,
+  listKapiDriveProjects,
+  mapWithConcurrency,
+  saveProjectToGoogleDrive
+} from './googleDrive';
 import { buildSubtitleLayersFromTranscription, encodeMonoPcmToWavBlob } from './audioExtractor';
 import type { AudioTrackItem, MediaClip, ProjectState, TimelineItem } from '../types/project';
 
@@ -529,6 +535,128 @@ test('Google Drive project listing follows every page of results', async () => {
 });
 
 
+test('Google Drive media browser requests and exposes the next page', async () => {
+  const originalFetch = globalThis.fetch;
+  const requestedPages: string[] = [];
+
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const requestUrl = typeof input === 'string'
+      ? input
+      : input instanceof URL
+        ? input.toString()
+        : input.url;
+    const url = new URL(requestUrl);
+    requestedPages.push(url.searchParams.get('pageToken') || 'first');
+
+    const payload = requestedPages.length === 1
+      ? {
+          files: [{ id: 'media-1', name: 'first.mp4', mimeType: 'video/mp4', size: '12' }],
+          nextPageToken: 'media-page-2'
+        }
+      : {
+          files: [{ id: 'media-2', name: 'second.mp4', mimeType: 'video/mp4', size: '24' }]
+        };
+
+    return new Response(JSON.stringify(payload), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  }) as typeof fetch;
+
+  try {
+    const first = await listDriveMediaFiles('test-access-token', 'trip');
+    const second = await listDriveMediaFiles('test-access-token', 'trip', first.nextPageToken);
+
+    assert.deepEqual(first.files.map((file) => file.id), ['media-1']);
+    assert.equal(first.nextPageToken, 'media-page-2');
+    assert.deepEqual(second.files.map((file) => file.id), ['media-2']);
+    assert.equal(second.nextPageToken, undefined);
+    assert.deepEqual(requestedPages, ['first', 'media-page-2']);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('Google Drive 403 errors preserve actionable API diagnostics', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () => new Response(
+    JSON.stringify({ error: { message: 'Google Drive API has not been used in this project' } }),
+    { status: 403, headers: { 'Content-Type': 'application/json' } }
+  )) as typeof fetch;
+
+  try {
+    await assert.rejects(
+      listKapiDriveProjects('test-access-token'),
+      (error: unknown) =>
+        error instanceof DriveApiError &&
+        error.status === 403 &&
+        error.message.includes('Google Drive API nie jest włączone') &&
+        !error.message.includes('drive.file')
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('Google Drive media upload keeps 401 as DriveApiError for session recovery', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const requestUrl = typeof input === 'string'
+      ? input
+      : input instanceof URL
+        ? input.toString()
+        : input.url;
+    const url = new URL(requestUrl);
+
+    if (url.pathname.endsWith('/drive/v3/files') && url.searchParams.has('q')) {
+      const query = url.searchParams.get('q') || '';
+      if (query.includes('kapiProjectId')) {
+        return new Response(JSON.stringify({
+          files: [{ id: 'project-folder', name: 'Kapi-Studio — Test' }]
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      return new Response(JSON.stringify({ files: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+
+    if (url.pathname.includes('/upload/drive/v3/files')) {
+      return new Response(JSON.stringify({ error: { message: 'Access token expired' } }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+
+    throw new Error(`Unexpected Google Drive request: ${url.toString()}`);
+  }) as typeof fetch;
+
+  const mediaBlob = new Blob([new Uint8Array(5 * 1024 * 1024 + 1)], { type: 'video/mp4' });
+  const project = {
+    id: 'project-upload-401',
+    name: 'Upload recovery test',
+    mediaLibrary: [{
+      id: 'clip-1',
+      name: 'source.mp4',
+      mimeType: 'video/mp4',
+      file: mediaBlob
+    }],
+    sequences: [],
+    audioTracks: [],
+    timelineItems: [],
+    textLayers: []
+  } as unknown as ProjectState;
+
+  try {
+    await assert.rejects(
+      saveProjectToGoogleDrive(project, 'expired-token'),
+      (error: unknown) => error instanceof DriveApiError && error.status === 401
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test('audio tracks retain their source link and are removed with deleted library audio', () => {
   const audioClipOne: MediaClip = {
     ...makeClip('audio1', 12),
@@ -632,15 +760,3 @@ test('audio tracks retain their source link and are removed with deleted library
 });
 
 
-test('Google Drive connection requires the explicit drive.file permission', () => {
-  assert.equal(hasGoogleDriveFileScope(undefined), false);
-  assert.equal(hasGoogleDriveFileScope('openid email profile'), false);
-  assert.equal(
-    hasGoogleDriveFileScope('openid email profile https://www.googleapis.com/auth/drive.file'),
-    true
-  );
-  assert.equal(
-    hasGoogleDriveFileScope('https://www.googleapis.com/auth/drive.readonly'),
-    false
-  );
-});
