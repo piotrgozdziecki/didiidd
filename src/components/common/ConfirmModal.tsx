@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 
 interface ConfirmModalProps {
@@ -22,6 +22,29 @@ export function ConfirmModal({
   onConfirm,
   onCancel
 }: ConfirmModalProps) {
+  const confirmButtonRef = useRef<HTMLButtonElement>(null);
+  const onCancelRef = useRef(onCancel);
+
+  useEffect(() => {
+    onCancelRef.current = onCancel;
+  }, [onCancel]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onCancelRef.current();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    confirmButtonRef.current?.focus();
+
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   return (
@@ -59,6 +82,7 @@ export function ConfirmModal({
           <button
             type="button"
             onClick={onConfirm}
+            ref={confirmButtonRef}
             className={`px-4 py-2 rounded-lg text-xs font-semibold cursor-pointer min-h-[40px] ${
               destructive
                 ? 'bg-rose-600 hover:bg-rose-500 text-white'

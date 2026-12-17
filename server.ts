@@ -13,6 +13,21 @@ const PORT = Number(process.env.PORT || 3000);
 const isProduction = process.env.NODE_ENV === 'production';
 
 let cachedAi: GoogleGenAI | null = null;
+function getErrorStatus(error: unknown): number {
+  if (typeof error !== 'object' || error === null) return 0;
+  const record = error as { status?: unknown; statusCode?: unknown };
+  const status = Number(record.status ?? record.statusCode ?? 0);
+  return Number.isFinite(status) ? status : 0;
+}
+
+function getErrorMessage(error: unknown, fallback: string): string {
+  if (typeof error === 'object' && error !== null && 'message' in error) {
+    const message = (error as { message?: unknown }).message;
+    if (typeof message === 'string' && message.trim()) return message;
+  }
+  return fallback;
+}
+
 function getAiClient(): GoogleGenAI {
   if (!cachedAi) {
     cachedAi = new GoogleGenAI({
@@ -32,9 +47,9 @@ async function runWithRetry<T>(fn: () => Promise<T>, maxAttempts = 3): Promise<T
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
       return await fn();
-    } catch (err: any) {
+    } catch (err: unknown) {
       lastError = err;
-      const status = Number(err?.status || err?.statusCode || 0);
+      const status = getErrorStatus(err);
       const retryable = status === 429 || status >= 500 || status === 0;
       if (!retryable || attempt === maxAttempts) break;
       await new Promise((r) => setTimeout(r, 700 * Math.pow(2, attempt - 1)));
@@ -146,10 +161,12 @@ async function createServer() {
       const segments = normalizeSegments(parsed, maxDur);
 
       res.json({ segments });
-    } catch (err: any) {
-      const status = Number(err?.status || err?.statusCode || 500);
-      const message =
-        err?.message || 'Nie udało się rozpoznać mowy w języku polskim. Spróbuj ponownie.';
+    } catch (err: unknown) {
+      const status = getErrorStatus(err) || 500;
+      const message = getErrorMessage(
+        err,
+        'Nie udało się rozpoznać mowy w języku polskim. Spróbuj ponownie.'
+      );
       if (status === 403 || status === 400) {
         res.status(status).json({
           error:

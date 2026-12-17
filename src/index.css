@@ -108,6 +108,31 @@
   }
 }
 
+@media (max-width: 1023px) {
+  .studio-shell,
+  .studio-shell main,
+  .studio-shell [data-testid="preview-canvas-stage"] {
+    max-width: 100vw;
+  }
+
+  .studio-shell main {
+    contain: size layout paint;
+  }
+
+  .studio-shell [data-testid="preview-canvas-stage"] {
+    max-height: min(42dvh, 360px);
+  }
+
+  .studio-shell button,
+  .studio-shell [role='button'] {
+    min-height: 40px;
+  }
+
+  .studio-shell nav button {
+    min-height: 44px;
+  }
+}
+
 @media (prefers-contrast: more) {
   :root {
     --border-hairline: rgba(255, 255, 255, 0.22);
