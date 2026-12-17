@@ -58,7 +58,14 @@ export function useProject() {
       liveMediaRef.current.set(clip.id, next);
     }
 
-    for (const track of state.audioTracks) {
+    const allAudioTracks = Array.from(
+      new Map(
+        [...state.audioTracks, ...state.sequences.flatMap((sequence) => sequence.audioTracks)]
+          .map((track) => [track.id, track])
+      ).values()
+    );
+
+    for (const track of allAudioTracks) {
       const prev = liveAudioRef.current.get(track.id) || {};
       const next: LiveAudioHandle = {
         file: track.file || prev.file,
@@ -74,6 +81,48 @@ export function useProject() {
       }
       liveAudioRef.current.set(track.id, next);
     }
+  }, []);
+
+  // Keep deleted assets alive while any undo/redo snapshot can still restore them.
+  const pruneHistoryAssets = useCallback((snapshots: ProjectState[]) => {
+    const retainedClipIds = new Set<string>();
+    const retainedAudioTrackIds = new Set<string>();
+
+    snapshots.forEach((snapshot) => {
+      snapshot.mediaLibrary.forEach((clip) => retainedClipIds.add(clip.id));
+      snapshot.audioTracks.forEach((track) => retainedAudioTrackIds.add(track.id));
+      snapshot.sequences.forEach((sequence) =>
+        sequence.audioTracks.forEach((track) => retainedAudioTrackIds.add(track.id))
+      );
+    });
+
+    const retainedUrls = new Set<string>();
+    retainedClipIds.forEach((id) => {
+      const url = liveMediaRef.current.get(id)?.objectUrl;
+      if (url) retainedUrls.add(url);
+    });
+    retainedAudioTrackIds.forEach((id) => {
+      const url = liveAudioRef.current.get(id)?.objectUrl;
+      if (url) retainedUrls.add(url);
+    });
+
+    liveMediaRef.current.forEach((handle, id) => {
+      if (retainedClipIds.has(id)) return;
+      if (handle.objectUrl && !retainedUrls.has(handle.objectUrl)) {
+        urlRegistry.release(handle.objectUrl);
+      }
+      liveMediaRef.current.delete(id);
+      void studioStorage.deleteMediaBlob(id);
+    });
+
+    liveAudioRef.current.forEach((handle, id) => {
+      if (retainedAudioTrackIds.has(id)) return;
+      if (handle.objectUrl && !retainedUrls.has(handle.objectUrl)) {
+        urlRegistry.release(handle.objectUrl);
+      }
+      liveAudioRef.current.delete(id);
+      void studioStorage.deleteMediaBlob(id);
+    });
   }, []);
 
   // Load saved IndexedDB draft on first mount & restore media blobs
@@ -190,6 +239,7 @@ export function useProject() {
         if (branch.length > 50) branch.shift();
         historyRef.current = branch;
         pointerRef.current = branch.length - 1;
+        pruneHistoryAssets(branch);
         setHistoryMeta({
           canUndo: pointerRef.current > 0,
           canRedo: pointerRef.current < historyRef.current.length - 1
@@ -198,7 +248,7 @@ export function useProject() {
         return nextState;
       });
     },
-    [cacheLiveRefs]
+    [cacheLiveRefs, pruneHistoryAssets]
   );
 
   const saveNow = useCallback(async (): Promise<boolean> => {
@@ -333,57 +383,8 @@ export function useProject() {
   const removeMediaClips = useCallback(
     (clipIds: string[]) => {
       if (clipIds.length === 0) return;
-      commitState((prev) => {
-        // commitState caches live handles before running this updater, so cleanup must happen here.
-        const next = removeMediaClipsFromProject(prev, clipIds);
-        const keptUrls = new Set<string>();
-        next.mediaLibrary.forEach((clip) => {
-          if (clip.objectUrl) keptUrls.add(clip.objectUrl);
-        });
-        const allNextAudioTracks = [
-          ...next.audioTracks,
-          ...next.sequences.flatMap((sequence) => sequence.audioTracks)
-        ];
-        allNextAudioTracks.forEach((track) => {
-          if (track.objectUrl) keptUrls.add(track.objectUrl);
-        });
-
-        const allPreviousAudioTracks = [
-          ...prev.audioTracks,
-          ...prev.sequences.flatMap((sequence) => sequence.audioTracks)
-        ];
-        const allNextAudioIds = new Set([
-          ...next.audioTracks.map((track) => track.id),
-          ...next.sequences.flatMap((sequence) => sequence.audioTracks.map((track) => track.id))
-        ]);
-        const removedAudioTracks = Array.from(
-          new Map(
-            allPreviousAudioTracks
-              .filter((track) => !allNextAudioIds.has(track.id))
-              .map((track) => [track.id, track])
-          ).values()
-        );
-
-        prev.mediaLibrary
-          .filter((clip) => clipIds.includes(clip.id))
-          .forEach((clip) => {
-            const handle = liveMediaRef.current.get(clip.id);
-            const url = handle?.objectUrl || clip.objectUrl;
-            if (url && !keptUrls.has(url)) urlRegistry.release(url);
-            liveMediaRef.current.delete(clip.id);
-            void studioStorage.deleteMediaBlob(clip.id);
-          });
-
-        removedAudioTracks.forEach((track) => {
-          const handle = liveAudioRef.current.get(track.id);
-          const url = handle?.objectUrl || track.objectUrl;
-          if (url && !keptUrls.has(url)) urlRegistry.release(url);
-          liveAudioRef.current.delete(track.id);
-          void studioStorage.deleteMediaBlob(track.id);
-        });
-
-        return next;
-      });
+      // Asset cleanup is deferred until the undo/redo history no longer references these IDs.
+      commitState((prev) => removeMediaClipsFromProject(prev, clipIds));
     },
     [commitState]
   );
@@ -560,29 +561,11 @@ export function useProject() {
 
   const removeAudioTrack = useCallback(
     (id: string) => {
-      commitState((prev) => {
-        const removedTrack = prev.audioTracks.find((track) => track.id === id);
-        if (!removedTrack) return prev;
-
-        // A duplicated sequence may still use the same underlying audio asset.
-        const usedByAnotherSequence = prev.sequences.some(
-          (sequence) =>
-            sequence.id !== prev.activeSequenceId &&
-            sequence.audioTracks.some((track) => track.id === id)
-        );
-        if (!usedByAnotherSequence) {
-          const handle = liveAudioRef.current.get(id);
-          const url = handle?.objectUrl || removedTrack.objectUrl;
-          if (url) urlRegistry.release(url);
-          liveAudioRef.current.delete(id);
-          void studioStorage.deleteMediaBlob(id);
-        }
-
-        return {
-          ...prev,
-          audioTracks: prev.audioTracks.filter((track) => track.id !== id)
-        };
-      });
+      // Preserve source handles until this deletion has aged out of undo/redo history.
+      commitState((prev) => ({
+        ...prev,
+        audioTracks: prev.audioTracks.filter((track) => track.id !== id)
+      }));
     },
     [commitState]
   );
@@ -690,10 +673,11 @@ export function useProject() {
       setProject(migrated);
       historyRef.current = [sanitizeProjectForStorage(migrated)];
       pointerRef.current = 0;
+      pruneHistoryAssets(historyRef.current);
       setHistoryMeta({ canUndo: false, canRedo: false });
       setSaveStatus('unsaved');
     },
-    [cacheLiveRefs]
+    [cacheLiveRefs, pruneHistoryAssets]
   );
 
   const resetProject = useCallback(
