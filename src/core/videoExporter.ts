@@ -35,9 +35,20 @@ export function getRenderFrameIntervalMs(fps: RenderExportOptions['fps']): numbe
 function loadImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     const img = new Image();
+    const timeout = window.setTimeout(() => {
+      img.onload = null;
+      img.onerror = null;
+      resolve(null);
+    }, 15_000);
     img.crossOrigin = 'anonymous';
-    img.onload = () => resolve(img);
-    img.onerror = () => resolve(null);
+    img.onload = () => {
+      window.clearTimeout(timeout);
+      resolve(img);
+    };
+    img.onerror = () => {
+      window.clearTimeout(timeout);
+      resolve(null);
+    };
     img.src = src;
   });
 }
@@ -45,20 +56,24 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
 function loadVideo(src: string): Promise<HTMLVideoElement | null> {
   return new Promise((resolve) => {
     const video = document.createElement('video');
+    let settled = false;
+    const finish = (loaded: boolean) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeout);
+      video.onloadeddata = null;
+      video.onerror = null;
+      resolve(loaded ? video : null);
+    };
+    const timeout = window.setTimeout(() => finish(video.readyState >= 2), 15_000);
     video.crossOrigin = 'anonymous';
     video.muted = true;
     video.playsInline = true;
     video.preload = 'auto';
-    const timeout = setTimeout(() => resolve(video.readyState >= 1 ? video : null), 9000);
-    video.onloadeddata = () => {
-      clearTimeout(timeout);
-      resolve(video);
-    };
-    video.onerror = () => {
-      clearTimeout(timeout);
-      resolve(null);
-    };
+    video.onloadeddata = () => finish(video.readyState >= 2);
+    video.onerror = () => finish(false);
     video.src = src;
+    video.load();
   });
 }
 
@@ -125,10 +140,23 @@ export async function renderProjectToVideo(
   if (sortedItems.length === 0 || totalDuration <= 0) {
     throw new Error('Oś czasu jest pusta. Dodaj przynajmniej jedno ujęcie przed eksportem.');
   }
+  if (options.signal?.aborted) throw new Error('Eksport został anulowany.');
+  if (typeof MediaRecorder === 'undefined') {
+    throw new Error('Ta przeglądarka nie obsługuje nagrywania wideo. Otwórz Kapi-Studio w aktualnym Chrome, Edge lub Safari.');
+  }
+  if (typeof HTMLCanvasElement === 'undefined' || typeof HTMLCanvasElement.prototype.captureStream !== 'function') {
+    throw new Error('Ta przeglądarka nie udostępnia strumienia obrazu Canvas potrzebnego do eksportu.');
+  }
+  if (typeof MediaStream === 'undefined') {
+    throw new Error('Ta przeglądarka nie obsługuje strumieni multimedialnych wymaganych przez eksport.');
+  }
 
   const rawDims = getResolutionDimensions(options.resolution, project.settings.aspectRatio);
-  const deviceMemory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
-  const isCompactViewport = window.matchMedia('(max-width: 1023px)').matches;
+  const deviceMemory = typeof navigator !== 'undefined'
+    ? (navigator as Navigator & { deviceMemory?: number }).deviceMemory
+    : undefined;
+  const isCompactViewport =
+    typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 1023px)').matches;
   const isLowMemoryDevice = typeof deviceMemory === 'number' && deviceMemory > 0 && deviceMemory < 6;
   const canRenderFull4k = !isCompactViewport && !isLowMemoryDevice;
   const maxDim = options.resolution === '4k'
@@ -151,27 +179,49 @@ export async function renderProjectToVideo(
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Nie można zainicjalizować kontekstu Canvas 2D.');
 
-  const clipMap = new Map(project.mediaLibrary.map((c) => [c.id, c]));
+  const clipMap = new Map(project.mediaLibrary.map((clip) => [clip.id, clip]));
   const imageCache = new Map<string, HTMLImageElement>();
   const videoCache = new Map<string, HTMLVideoElement>();
+  const failedSources = new Set<string>();
 
   for (const item of sortedItems) {
+    if (options.signal?.aborted) throw new Error('Eksport został anulowany.');
     const clip = clipMap.get(item.clipId);
-    if (!clip) continue;
-    const src = clip.objectUrl || clip.thumbnailUrl;
-    if (!src) continue;
-    if (clip.type === 'image' && !imageCache.has(clip.id)) {
+    if (!clip) {
+      failedSources.add(`Brak materiału o identyfikatorze ${item.clipId}`);
+      continue;
+    }
+    if (clip.type !== 'image' && clip.type !== 'video') continue;
+    if (clip.type === 'image' && imageCache.has(clip.id)) continue;
+    if (clip.type === 'video' && videoCache.has(clip.id)) continue;
+
+    // A video must use its original source, never its still thumbnail.
+    const src = clip.type === 'video' ? clip.objectUrl : clip.objectUrl || clip.thumbnailUrl;
+    if (!src) {
+      failedSources.add(clip.name);
+      continue;
+    }
+
+    if (clip.type === 'image') {
       const img = await loadImage(src);
       if (img) imageCache.set(clip.id, img);
-    } else if (clip.type === 'video' && !videoCache.has(clip.id)) {
+      else failedSources.add(clip.name);
+    } else {
       const vid = await loadVideo(src);
       if (vid) videoCache.set(clip.id, vid);
+      else failedSources.add(clip.name);
     }
   }
 
-  if (options.signal?.aborted) {
-    throw new Error('Eksport został anulowany.');
+  if (failedSources.size > 0) {
+    const names = Array.from(failedSources).slice(0, 4).join(', ');
+    const remaining = failedSources.size > 4 ? ` i ${failedSources.size - 4} kolejnych` : '';
+    throw new Error(
+      `Nie można odczytać materiałów potrzebnych do eksportu: ${names}${remaining}. Sprawdź pliki w Bibliotece i przywróć brakujące źródła.`
+    );
   }
+
+  if (options.signal?.aborted) throw new Error('Eksport został anulowany.');
 
   // Mix BOTH native audio from video clips on timeline AND project music/voiceover tracks
   const activeVideoItemsWithAudio = sortedItems.filter((item) => {
@@ -186,14 +236,31 @@ export async function renderProjectToVideo(
   const combinedTracks: MediaStreamTrack[] = [];
 
   const renderFps = options.fps;
-  const manualStream = canvas.captureStream(0);
-  const manualTrack = manualStream.getVideoTracks()[0] as
+  let manualStream: MediaStream | null = null;
+  try {
+    manualStream = canvas.captureStream(0);
+  } catch {
+    // Older mobile browsers reject a zero-FPS manual capture stream.
+  }
+  const manualTrack = manualStream?.getVideoTracks()[0] as
     | (MediaStreamTrack & { requestFrame?: () => void })
     | undefined;
   const supportsManualFrame = typeof manualTrack?.requestFrame === 'function';
-  const videoStream = supportsManualFrame ? manualStream : canvas.captureStream(renderFps);
-  if (!supportsManualFrame) {
-    manualStream.getTracks().forEach((tr) => tr.stop());
+  let videoStream: MediaStream;
+  try {
+    if (supportsManualFrame && manualStream) {
+      videoStream = manualStream;
+    } else {
+      manualStream?.getTracks().forEach((track) => track.stop());
+      videoStream = canvas.captureStream(renderFps);
+    }
+  } catch {
+    audioSources.forEach((source) => {
+      try { source.stop(); } catch {}
+    });
+    if (audioCtx) await audioCtx.close().catch(() => {});
+    combinedTracks.forEach((track) => track.stop());
+    throw new Error('Nie udało się uruchomić przechwytywania obrazu. Spróbuj niższej rozdzielczości lub innej przeglądarki.');
   }
   const activeVideoTrack = videoStream.getVideoTracks()[0] as
     | (MediaStreamTrack & { requestFrame?: () => void })
@@ -349,11 +416,26 @@ export async function renderProjectToVideo(
   );
 
   const chunks: BlobPart[] = [];
-  const recorder = new MediaRecorder(finalStream, {
-    mimeType: MediaRecorder.isTypeSupported(mimeType) ? mimeType : undefined,
-    videoBitsPerSecond: videoBitrate,
-    ...(hasMixedAudio ? { audioBitsPerSecond: 128_000 } : {})
-  });
+  let recorder: MediaRecorder;
+  try {
+    recorder = new MediaRecorder(finalStream, {
+      mimeType: MediaRecorder.isTypeSupported(mimeType) ? mimeType : undefined,
+      videoBitsPerSecond: videoBitrate,
+      ...(hasMixedAudio ? { audioBitsPerSecond: 128_000 } : {})
+    });
+  } catch {
+    audioSources.forEach((source) => {
+      try { source.stop(); } catch {}
+    });
+    if (audioCtx) await audioCtx.close().catch(() => {});
+    combinedTracks.forEach((track) => track.stop());
+    videoCache.forEach((video) => {
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
+    });
+    throw new Error('Przeglądarka nie potrafi utworzyć pliku w wybranym formacie. Spróbuj profilu 720p / 30 FPS.');
+  }
 
   recorder.ondataavailable = (ev) => {
     if (ev.data && ev.data.size > 0) chunks.push(ev.data);
@@ -367,6 +449,8 @@ export async function renderProjectToVideo(
       reject(new Error('Błąd kodera wideo podczas zapisu strumienia.'));
     };
   });
+  // The promise can also settle after an abort/error path that does not consume the Blob.
+  void stopPromise.catch(() => {});
 
   let activePlayingVideoId: string | null = null;
   let lastPlayingClipItemId: string | null = null;
@@ -643,6 +727,9 @@ export async function renderProjectToVideo(
       height
     };
   } finally {
+    if (recorder.state === 'recording') {
+      try { recorder.stop(); } catch {}
+    }
     pauseActiveVideo();
     audioSources.forEach((src) => {
       try {
@@ -652,6 +739,17 @@ export async function renderProjectToVideo(
     if (audioCtx) {
       await audioCtx.close().catch(() => {});
     }
-    combinedTracks.forEach((t) => t.stop());
+    combinedTracks.forEach((track) => track.stop());
+    videoCache.forEach((video) => {
+      try {
+        video.pause();
+        video.removeAttribute('src');
+        video.load();
+      } catch {}
+    });
+    videoCache.clear();
+    imageCache.clear();
+    canvas.width = 0;
+    canvas.height = 0;
   }
 }
