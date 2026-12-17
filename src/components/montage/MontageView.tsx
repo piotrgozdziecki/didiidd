@@ -1784,7 +1784,7 @@ export function MontageView({
       {/* Mobile workspace modes: full-screen preview, timeline, clip inspector or media. */}
       <div className={`lg:hidden flex flex-col gap-1.5 mobile-workspace-dock ${
         mobileDockTab === 'timeline' ? 'shrink-0 max-h-[46dvh]' :
-        mobileDockTab === 'preview' ? 'shrink-0' : 'flex-1 min-h-0'
+        mobileDockTab === 'preview' ? 'shrink-0' : 'flex-1 min-h-0 mobile-workspace-dock--expanded'
       }`}>
         <div className="grid grid-cols-4 gap-1 bg-[#15171B] p-1 rounded-xl border border-white/[0.08] shrink-0">
           {(
