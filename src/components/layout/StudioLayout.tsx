@@ -307,7 +307,7 @@ export function StudioLayout({
             <button
               type="button"
               onClick={() => setIsMobileDrawerOpen(true)}
-              className="md:hidden min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-zinc-200 hover:text-white bg-[#23262d] border border-white/[0.08] cursor-pointer shrink-0"
+              className="lg:hidden min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-zinc-200 hover:text-white bg-[#23262d] border border-white/[0.08] cursor-pointer shrink-0"
               aria-label="Otwórz narzędzia studia"
             >
               <Menu className="w-4 h-4" />
@@ -402,7 +402,7 @@ export function StudioLayout({
       {/* Mobile Bottom Navigation Bar (4 Focused Views) */}
       <nav
         aria-label="Nawigacja mobilna"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-[calc(58px+env(safe-area-inset-bottom))] bg-[#191b20]/95 backdrop-blur-md border-t border-white/[0.08] px-2 pb-safe grid grid-cols-4 items-center"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-[calc(58px+env(safe-area-inset-bottom))] bg-[#191b20]/95 backdrop-blur-md border-t border-white/[0.08] px-2 pb-safe grid grid-cols-4 items-center"
       >
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
