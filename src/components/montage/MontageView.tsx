@@ -1237,51 +1237,71 @@ export function MontageView({
           )}
         </section>
 
-        {/* TRACK 3: SUBTITLES (WITH POLISH SPEECH-TO-SUBTITLES CTA) */}
-        <div
-          style={{ width: `${timelineZoom}%`, minWidth: `${trackMinWidthPx}px` }}
-          className="h-9 bg-[#101114] rounded-lg border border-white/[0.06] px-2 flex items-center justify-between gap-2 relative overflow-hidden"
-        >
-          <div className="flex items-center gap-2 text-[11px] text-zinc-400 shrink-0">
-            <Sparkles className="w-3.5 h-3.5 text-[#43edc4]" />
-            <span className="font-medium text-zinc-300">Napisy ({project.textLayers.length})</span>
-          </div>
-
-          {project.textLayers.length === 0 ? (
+        {/* TRACK 3: TIMED SUBTITLE SEGMENTS */}
+        <section className="space-y-1" aria-label="Ścieżka napisów na osi czasu">
+          <div className="h-5 flex items-center justify-between gap-2 px-1">
+            <div className="flex items-center gap-2 text-[11px] text-zinc-400">
+              <Sparkles className="w-3.5 h-3.5 text-[#b7a0ff]" />
+              <span className="font-medium text-zinc-300">Napisy ({project.textLayers.length})</span>
+            </div>
             <button
               type="button"
               onClick={onOpenSubtitles}
-              className="text-[11px] text-zinc-400 hover:text-[#43edc4] cursor-pointer truncate"
+              className="text-[11px] font-semibold text-[#b7a0ff] hover:text-white cursor-pointer shrink-0"
             >
-              Wygeneruj polskie napisy AI z dźwięku lub zaimportuj .srt
+              Edytuj napisy
             </button>
-          ) : (
-            <div className="flex-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-              {project.textLayers.map((tl) => (
-                <button
-                  key={tl.id}
-                  type="button"
-                  onClick={() => {
-                    handleSeek(tl.timelineStart);
-                    onOpenSubtitles();
-                  }}
-                  className="px-2 py-0.5 rounded bg-[#00d6a5]/15 border border-[#00d6a5]/40 text-[#43edc4] text-[10px] max-w-[180px] truncate cursor-pointer hover:bg-[#00d6a5]/25"
-                >
-                  {tl.text}
-                </button>
-              ))}
-            </div>
-          )}
+          </div>
 
-          <button
-            type="button"
-            onClick={onOpenSubtitles}
-            className="px-2 py-1 rounded-md bg-[#00d6a5]/15 hover:bg-[#00d6a5]/25 text-[11px] font-semibold text-[#43edc4] hover:text-white cursor-pointer shrink-0 whitespace-nowrap flex items-center gap-1"
+          <div
+            style={{ width: `${timelineZoom}%`, minWidth: `${trackMinWidthPx}px` }}
+            className="relative h-9 bg-[#101114] rounded-lg border border-white/[0.06] overflow-hidden"
           >
-            <Sparkles className="w-3 h-3" />
-            <span>Napisy AI (PL)</span>
-          </button>
-        </div>
+            {project.textLayers.length === 0 ? (
+              <button
+                type="button"
+                onClick={onOpenSubtitles}
+                className="w-full h-full px-3 flex items-center justify-center text-[11px] text-zinc-500 hover:text-[#b7a0ff] cursor-pointer"
+              >
+                Brak segmentów — dodaj napisy ręcznie, zaimportuj SRT lub użyj AI
+              </button>
+            ) : (
+              project.textLayers.map((tl) => {
+                const leftPct = displayDuration > 0
+                  ? Math.max(0, Math.min(100, (tl.timelineStart / displayDuration) * 100))
+                  : 0;
+                const widthPct = displayDuration > 0
+                  ? Math.max(0, Math.min(100 - leftPct, (tl.duration / displayDuration) * 100))
+                  : 8;
+                const isActive = currentTime >= tl.timelineStart && currentTime < tl.timelineStart + tl.duration;
+                return (
+                  <button
+                    key={tl.id}
+                    type="button"
+                    title={`${formatTimeSimple(tl.timelineStart)} · ${formatTimeSimple(tl.duration)} — ${tl.text}`}
+                    aria-label={`Przejdź do napisu: ${tl.text}`}
+                    aria-pressed={isActive}
+                    onClick={() => {
+                      handleSeek(tl.timelineStart);
+                      onOpenSubtitles();
+                    }}
+                    style={{
+                      left: `${leftPct}%`,
+                      width: `max(${widthPct}%, 54px)`
+                    }}
+                    className={`absolute top-1 bottom-1 z-10 px-2 rounded-md border text-[10px] text-left truncate cursor-pointer transition-colors ${
+                      isActive
+                        ? 'bg-[#b7a0ff]/30 border-[#b7a0ff] text-white'
+                        : 'bg-[#b7a0ff]/12 border-[#b7a0ff]/35 text-violet-100 hover:bg-[#b7a0ff]/25'
+                    }`}
+                  >
+                    {tl.text}
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </section>
       </div>
     </div>
   );
@@ -1303,15 +1323,15 @@ export function MontageView({
       />
 
       {/* TOP AREA: Desktop 3-Column / Mobile Sticky Player */}
-      <div className="flex-1 min-h-0 flex flex-col md:flex-row gap-2 overflow-hidden">
-        <div className="hidden md:block w-[260px] lg:w-[300px] shrink-0 h-full overflow-hidden">
+      <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-2 overflow-hidden">
+        <div className="hidden lg:block w-[220px] 2xl:w-[260px] shrink-0 h-full overflow-hidden">
           {resourceNode}
         </div>
 
         {/* Center Monitor */}
         <div
           ref={playerBoxRef}
-          className={`flex-1 min-w-0 min-h-[195px] md:min-h-0 bg-[#191b20] border border-white/[0.08] rounded-xl flex flex-col overflow-hidden ${
+          className={`flex-1 min-w-0 min-h-[195px] lg:min-h-0 bg-[#191b20] border border-white/[0.08] rounded-xl flex flex-col overflow-hidden ${
             isFullscreen ? 'fixed inset-0 z-[70] rounded-none border-none bg-black' : ''
           }`}
         >
@@ -1753,7 +1773,7 @@ export function MontageView({
       )}
 
       {/* MOBILE TABBED WORKSPACE DOCK (< md) */}
-      <div className="md:hidden flex flex-col gap-1.5 shrink-0 max-h-[45dvh]">
+      <div className="lg:hidden flex flex-col gap-1.5 shrink-0 mobile-workspace-dock max-h-[44dvh]">
         <div className="grid grid-cols-3 gap-1 bg-[#191b20] p-1 rounded-xl border border-white/[0.08] shrink-0">
           {(
             [
@@ -1774,7 +1794,7 @@ export function MontageView({
                 }`}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">{t.label}</span>
+                <span className="truncate dock-tab-label">{t.label === 'Zasoby i filtry' ? 'Biblioteka' : t.label === 'Edytuj klip' ? 'Inspektor' : t.label}</span>
               </button>
             );
           })}
