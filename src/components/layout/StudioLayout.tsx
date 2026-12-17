@@ -145,7 +145,7 @@ export function StudioLayout({
   };
 
   const studioTools = [
-    { id: 'subtitles', label: 'Napisy AI (PL)', icon: Sparkles, action: onOpenSubtitles },
+    { id: 'subtitles', label: 'Napisy PL / SRT', icon: Sparkles, action: onOpenSubtitles },
     { id: 'audio', label: 'Własne audio / lektor', icon: Mic, action: onOpenAudioStudio },
     { id: 'templates', label: 'Szablony', icon: Bookmark, action: onOpenTemplates },
     { id: 'drive', label: 'Dysk Google', icon: Cloud, action: onOpenDrive },
