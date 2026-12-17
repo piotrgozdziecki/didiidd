@@ -8,19 +8,19 @@
 
 @layer base {
   :root {
-    --bg-canvas: #101114;
-    --bg-surface: #191b20;
-    --bg-elevated: #23262d;
-    --bg-hover: #2d323a;
-    --accent-soft: rgba(0, 214, 165, 0.12);
+    --bg-canvas: #0B0D12;
+    --bg-surface: #141823;
+    --bg-elevated: #1C2230;
+    --bg-hover: #283247;
+    --accent-soft: rgba(102, 133, 255, 0.14);
     --accent-ai: #b7a0ff;
     --border-hairline: rgba(255, 255, 255, 0.08);
     --border-strong: rgba(255, 255, 255, 0.16);
     --text-primary: #f4f5f7;
     --text-secondary: #9ca3af;
     --text-muted: #6b7280;
-    --accent: #00d6a5;
-    --accent-bright: #43edc4;
+    --accent: #6685FF;
+    --accent-bright: #91A8FF;
     color-scheme: dark;
   }
 
@@ -88,8 +88,8 @@
 }
 
 ::selection {
-  background-color: #00d6a5;
-  color: #07110e;
+  background-color: #6685FF;
+  color: #070B16;
 }
 
 @media (max-width: 767px) {
@@ -152,7 +152,7 @@
 
 .custom-scrollbar::-webkit-scrollbar-thumb:hover,
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 214, 165, 0.55);
+  background: rgba(102, 133, 255, 0.55);
 }
 
 @keyframes fadeSlideIn {
