@@ -1708,7 +1708,7 @@ export function MontageView({
         </div>
 
         {/* Desktop Right Inspector */}
-        <div className="hidden md:block w-[260px] lg:w-[300px] shrink-0 h-full overflow-hidden">
+        <div className="hidden lg:block w-[220px] 2xl:w-[260px] shrink-0 h-full overflow-hidden">
           {inspectorNode}
         </div>
       </div>
@@ -1808,7 +1808,7 @@ export function MontageView({
       </div>
 
       {/* DESKTOP TIMELINE (md+) */}
-      <div className="hidden md:block shrink-0">{timelineNode}</div>
+      <div className="hidden lg:block shrink-0">{timelineNode}</div>
 
       {/* New Sequence Modal */}
       {isNewSeqOpen && (
