@@ -74,8 +74,10 @@ export function StudioApp() {
 
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        saveNow();
-        toast.showSuccess('Zapisano projekt w pamięci przeglądarki.');
+        void saveNow().then((saved) => {
+          if (saved) toast.showSuccess('Zapisano projekt w pamięci przeglądarki.');
+          else toast.showError('Nie udało się zapisać projektu. Sprawdź wolne miejsce w pamięci przeglądarki.');
+        });
       } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         if (canUndo) undo();
@@ -323,9 +325,10 @@ export function StudioApp() {
         onProjectNameChange={setProjectName}
         saveStatus={saveStatus}
         lastSavedAt={lastSavedAt}
-        onSaveNow={() => {
-          saveNow();
-          toast.showSuccess('Zapisano stan projektu lokalnie.');
+        onSaveNow={async () => {
+          const saved = await saveNow();
+          if (saved) toast.showSuccess('Zapisano stan projektu lokalnie.');
+          else toast.showError('Nie udało się zapisać projektu. Sprawdź wolne miejsce w pamięci przeglądarki.');
         }}
         canUndo={canUndo}
         canRedo={canRedo}
