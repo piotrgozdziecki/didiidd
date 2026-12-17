@@ -12,6 +12,7 @@ import {
   findAudioSourceClip,
   getAudioTrackFadeGain,
   getResolutionDimensions,
+  migrateProjectToLatest,
   parseSrtToTextLayers,
   rehydrateMediaRefs,
   removeMediaClipsFromProject,
@@ -74,6 +75,22 @@ function makeClip(id: string, duration = 10, type: 'video' | 'image' = 'video'):
     createdAt: '2026-01-01T00:00:00.000Z'
   };
 }
+
+test('project migration adds an independent preview volume without changing export volume', () => {
+  const migrated = migrateProjectToLatest({
+    name: 'Legacy project',
+    settings: { masterVolume: 0.55 },
+    mediaLibrary: [],
+    timelineItems: [],
+    audioTracks: [],
+    textLayers: [],
+    sequences: []
+  });
+  assert.ok(migrated);
+  assert.equal(migrated.settings.masterVolume, 0.55);
+  assert.equal(migrated.settings.previewVolume, DEFAULT_PROJECT_SETTINGS.previewVolume);
+  assert.equal(migrated.projectSchemaVersion, 3);
+});
 
 test('resequenceTimelineItems eliminates gaps and overlaps deterministically', () => {
   const items = [makeItem('a', 'c1', 0, 4), makeItem('b', 'c2', 12, 3.5), makeItem('c', 'c3', 13, 2)];
