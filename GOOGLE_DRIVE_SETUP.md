@@ -1,57 +1,78 @@
 # Konfiguracja logowania Google i Dysku Google
 
-Integracja Kapi-Studio używa Google Identity Services w trybie tokenowym (popup) oraz ograniczonego zakresu
-`drive.file`. Jest to wariant dla statycznego hostingu GitHub Pages: access token jest przechowywany
-tylko w pamięci bieżącej sesji i odnawiany po ponownym kliknięciu połączenia. Aplikacja tworzy własne
-foldery i pliki projektów; nie żąda ogólnego dostępu do całego Dysku.
+## Aktywny mechanizm logowania
 
-## 1. Włącz Google Drive API
+Widoki Dysku i eksportu używają Firebase Authentication: GoogleAuthProvider oraz signInWithPopup() w src/core/googleDriveAuth.ts. Token Google Drive jest pobierany z poświadczenia Firebase i przechowywany wyłącznie w pamięci bieżącej sesji.
 
-1. Otwórz [Google Cloud Console](https://console.cloud.google.com/).
-2. Utwórz projekt lub wybierz istniejący.
-3. W sekcji **APIs & Services → Library** włącz **Google Drive API**.
-4. Skonfiguruj ekran zgody OAuth. Podczas testów w trybie External dodaj konto Google jako test user.
+To nie jest obecnie bezpośrednie logowanie Google Identity Services (GIS). W src/core/googleDrive.ts znajdują się pomocnicze funkcje GIS, ale widoki aplikacji ich nie wywołują. Nie należy konfigurować aktywnego logowania tak, jakby przycisk korzystał z initTokenClient().
 
-## 2. Utwórz identyfikator OAuth
+Konfiguracja Firebase ma authDomain: kapi-kluska.firebaseapp.com. Ta domena obsługuje wewnętrzny popup/handler OAuth. Aplikacja nie potrzebuje własnego endpointu callback pod domeną Cloud Run.
 
-1. Przejdź do **APIs & Services → Credentials → Create credentials → OAuth client ID**.
-2. Wybierz typ **Web application**.
-3. W polu **Authorized JavaScript origins** dodaj:
-   - `https://piotrgozdziecki.github.io`
-   - `http://localhost:5173` (tylko do lokalnego developmentu)
-4. W tym modelu używany jest popup token flow, dlatego nie trzeba dodawać redirect URI.
-5. Skopiuj **Client ID**. Nie umieszczaj client secret w frontendzie, repozytorium ani zmiennej `VITE_...`.
+## 1. Włącz Google Drive API i dostawcę Google
 
-## 3. Identyfikator w aplikacji
+1. Otwórz Google Cloud Console i wybierz projekt powiązany z Firebase kapi-kluska.
+2. W APIs & Services → Library włącz Google Drive API.
+3. W Firebase Console → Authentication → Sign-in method upewnij się, że dostawca Google jest włączony.
+4. Jeżeli ekran zgody OAuth jest w trybie testowym, dodaj konto Google jako test user.
 
-Publiczny Client ID, który przekazałeś, jest skonfigurowany w `src/core/googleDrive.ts`. Client ID jest jawny z założenia i trafia do JavaScriptu przeglądarki. Repozytorium nie powinno zawierać client secret.
+## 2. Dodaj domeny środowisk do Firebase Authentication
 
-Jeżeli zmienisz projekt OAuth, zaktualizuj `GOOGLE_OAUTH_CLIENT_ID` w `src/core/googleDrive.ts` i wykonaj ponowne wdrożenie. Możesz też nadpisać go zmienną build-time `VITE_GOOGLE_CLIENT_ID`.
+Otwórz Firebase Console → Authentication → Settings → Authorized domains. Dodaj same hostnames — bez https://, ścieżki i końcowego ukośnika:
 
-Przed pierwszym logowaniem Google Cloud musi mieć:
-- włączone **Google Drive API** w projekcie powiązanym z tym Client ID;
-- typ klienta OAuth **Web application**;
-- autoryzowany origin dokładnie `https://piotrgozdziecki.github.io` (bez ścieżki `/didiidd`);
-- konto dodane jako tester, jeżeli ekran zgody OAuth jest w trybie testowym;
-- wymagane dane ekranu zgody, w tym nazwę aplikacji i kontakt.
+- ais-dev-r2nvu2df7g4qogyif4p6yg-616737350979.europe-west1.run.app
+- ais-pre-r2nvu2df7g4qogyif4p6yg-616737350979.europe-west1.run.app
+- piotrgozdziecki.github.io — jeżeli nadal używasz publicznej wersji GitHub Pages.
+- localhost — wyłącznie do lokalnego developmentu, jeżeli logowanie lokalne jest potrzebne.
 
-Publiczne repozytorium nie pozwala odczytać ustawień prywatnego projektu Google Cloud, dlatego tych ustawień nie da się potwierdzić samym przeglądem kodu.
+**Ważne:** dla aktualnego kodu Cloud Run hostnames dodaje się do listy Authorized domains w Firebase Authentication. Nie są one callback URI. Nie dodawaj ścieżek typu /auth/callback ani /__/auth/handler pod domenami run.app.
 
-Do lokalnego developmentu wpisz ten sam Client ID do lokalnego pliku `.env.local` jako:
+## 3. OAuth Web client i adres handlera Firebase
 
-```dotenv
-VITE_GOOGLE_CLIENT_ID=twój-client-id.apps.googleusercontent.com
-```
+W zwykłej konfiguracji Firebase dostawca Google korzysta z konfiguracji OAuth przypiętej do projektu Firebase. Nie twórz drugiego klienta OAuth tylko dlatego, że uruchamiasz aplikację pod nowym adresem Cloud Run.
 
-Nie commituj pliku `.env.local`.
+Jeśli musisz ręcznie odtworzyć własny klient OAuth typu Web application, oficjalna procedura Firebase wskazuje domeny Firebase jako Authorized JavaScript origins:
 
-## 4. Jak działa synchronizacja
+- https://kapi-kluska.firebaseapp.com
+- https://kapi-kluska.web.app — jeżeli używasz tej domeny Firebase Hosting.
 
-- **Zapis:** Kapi-Studio tworzy własny folder projektu na Dysku, przesyła pliki źródłowe wideo/zdjęć/audio oraz plik manifestu projektu.
-- **Kolejny zapis:** istniejące pliki tej kopii są aktualizowane, zamiast tworzyć nową kopię przy każdym kliknięciu.
-- **Wczytywanie:** aplikacja pobiera manifest i pliki źródłowe, odtwarza lokalne uchwyty Blob i zastępuje nimi bieżący projekt w edytorze.
-- **Uprawnienia:** przed aktywacją Dysku aplikacja sprawdza, czy Google faktycznie przyznało zakres `drive.file`; token OAuth istnieje tylko w pamięci bieżącej sesji i nie jest zapisywany w localStorage ani w projekcie.
-- **Model bezpieczeństwa:** Google rekomenduje Authorization Code + PKCE z backendem dla najwyższego poziomu bezpieczeństwa. Ten statyczny wariant używa wspieranego GIS Token Model, ponieważ GitHub Pages nie uruchamia serwera do wymiany kodu ani bezpiecznego przechowywania refresh tokenów. Do przejścia na Code Model potrzebny będzie osobny backend.
-- **Offline:** edycja lokalna i projekty zapisane w przeglądarce nadal działają bez połączenia. Synchronizacja z Google Drive wymaga internetu.
+Dla ręcznie skonfigurowanego klienta OAuth zachowaj handler Firebase jako Authorized redirect URI:
 
-Po poprawnym skonfigurowaniu Google Cloud można od razu testować logowanie na opublikowanej stronie. Po pierwszym połączeniu wykonaj test zapisu małego projektu, odśwież listę, wczytaj kopię i dopiero potem używaj synchronizacji dla dużych materiałów.
+- https://kapi-kluska.firebaseapp.com/__/auth/handler
+- https://kapi-kluska.web.app/__/auth/handler — jeżeli używasz tej domeny Firebase Hosting.
+
+To nie jest callback aplikacji Cloud Run. Popup korzysta z handlera skonfigurowanego w authDomain Firebase. Jeżeli Firebase automatycznie zarządza klientem OAuth, nie zmieniaj ręcznie tych danych bez potrzeby.
+
+Źródła: Firebase — konfiguracja logowania Google: https://firebase.google.com/docs/auth/web/google-signin oraz Firebase — FAQ, ręczne tworzenie klienta OAuth i Authorized domains: https://firebase.google.com/docs/auth/faq-and-troubleshooting.
+
+## 4. Zakres dostępu do Dysku
+
+Aktywny przepływ Firebase prosi o zakres https://www.googleapis.com/auth/drive. To szeroki zakres, ale obecna funkcja przeglądania i importowania mediów wyszukuje pliki na całym Dysku użytkownika. Sam zakres drive.file ograniczyłby widoczność do plików utworzonych przez aplikację lub wybranych/otwartych przez nią; przejście na niego wymagałoby wdrożenia Google Picker i zmiany sposobu importu.
+
+Kod nie potrzebuje dodatkowych zakresów drive.activity, drive.appdata, drive.apps.readonly, drive.install, drive.meet.readonly, drive.metadata, drive.photos.readonly, drive.readonly ani drive.scripts. Aktywna konfiguracja prosi więc tylko o pojedynczy zakres drive, który zachowuje obecne możliwości operacji na całym Dysku.
+
+## 5. Sekrety i zmienne środowiskowe
+
+- Nie umieszczaj OAuth client secret ani klucza GEMINI_API_KEY w kodzie przeglądarki, repozytorium lub zmiennych VITE_....
+- Aktywne logowanie Firebase nie korzysta z VITE_GOOGLE_CLIENT_ID. Zmienna ta jest używana wyłącznie przez pomocnicze funkcje GIS, które nie są obecnie podłączone do widoków logowania.
+- firebase-applet-config.json zawiera publiczną konfigurację klienta Firebase; nie jest miejscem na tajne klucze.
+- APP_URL określa adres wdrożenia i może służyć do linków/API, ale nie jest adresem callback OAuth.
+
+## 6. Test po konfiguracji
+
+Na obu środowiskach Cloud Run wykonaj osobno:
+
+1. Otwórz aplikację przez właściwy adres HTTPS.
+2. Uruchom połączenie z Google i sprawdź, czy popup logowania się otwiera.
+3. Sprawdź, czy po przyznaniu dostępu aplikacja pokazuje konto Google i listę projektów.
+4. Zapisz mały projekt, odśwież listę, wczytaj go ponownie.
+5. Przetestuj import jednego pliku multimedialnego i eksport wideo na Dysk.
+
+Działający build nie potwierdza ustawień prywatnego projektu Firebase/Google Cloud ani prawidłowego działania konta OAuth. Te punkty trzeba zweryfikować w konsoli i na wdrożonych adresach.
+
+## 7. Jak działa synchronizacja
+
+- Zapis: Kapi-Studio tworzy własny folder projektu na Dysku, przesyła pliki źródłowe wideo/zdjęć/audio oraz plik manifestu projektu.
+- Kolejny zapis: istniejące pliki tej kopii są aktualizowane, zamiast tworzyć nową kopię przy każdym kliknięciu.
+- Wczytywanie: aplikacja pobiera manifest i pliki źródłowe, odtwarza lokalne uchwyty Blob i zastępuje nimi bieżący projekt w edytorze.
+- Token: access token istnieje tylko w pamięci bieżącej sesji i nie jest zapisywany w localStorage ani w projekcie. Po odświeżeniu strony użytkownik musi ponownie połączyć konto.
+- Offline: edycja lokalna i projekty zapisane w przeglądarce nadal działają bez połączenia. Synchronizacja z Google Drive wymaga internetu.
