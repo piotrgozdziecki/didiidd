@@ -121,13 +121,24 @@ export async function renderProjectToVideo(
     throw new Error('Oś czasu jest pusta. Dodaj przynajmniej jedno ujęcie przed eksportem.');
   }
 
-  options.onProgress(4, 'Ładowanie materiałów wideo i zdjęć...');
-
   const rawDims = getResolutionDimensions(options.resolution, project.settings.aspectRatio);
-  const maxDim = options.resolution === '4k' ? 2560 : options.resolution === '720p' ? 1280 : 1920;
+  const deviceMemory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+  const isCompactViewport = window.matchMedia('(max-width: 1023px)').matches;
+  const isLowMemoryDevice = typeof deviceMemory === 'number' && deviceMemory > 0 && deviceMemory < 6;
+  const canRenderFull4k = !isCompactViewport && !isLowMemoryDevice;
+  const maxDim = options.resolution === '4k'
+    ? (canRenderFull4k ? 3840 : 2560)
+    : options.resolution === '720p' ? 1280 : 1920;
   const scaleFactor = Math.min(1, maxDim / Math.max(rawDims.width, rawDims.height));
   const width = Math.max(360, Math.round((rawDims.width * scaleFactor) / 2) * 2);
   const height = Math.max(360, Math.round((rawDims.height * scaleFactor) / 2) * 2);
+
+  options.onProgress(
+    4,
+    options.resolution === '4k' && !canRenderFull4k
+      ? 'Urządzenie mobilne / oszczędne pamięci: bezpieczne renderowanie do 2560 px na dłuższym boku...'
+      : 'Ładowanie materiałów wideo i zdjęć...'
+  );
 
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -323,14 +334,19 @@ export async function renderProjectToVideo(
   const { mimeType, ext } = pickSupportedMimeType(hasMixedAudio);
   const bitrateMap: Record<ExportQuality, number> = {
     standard: 4_000_000,
-    high: 7_500_000,
-    maximum: 12_000_000
+    high: 8_000_000,
+    maximum: 16_000_000
   };
+  const pixelScale = Math.max(1, (width * height) / (1920 * 1080));
+  const videoBitrate = Math.min(
+    48_000_000,
+    Math.round(bitrateMap[options.quality] * Math.min(3, pixelScale))
+  );
 
   const chunks: BlobPart[] = [];
   const recorder = new MediaRecorder(finalStream, {
     mimeType: MediaRecorder.isTypeSupported(mimeType) ? mimeType : undefined,
-    videoBitsPerSecond: bitrateMap[options.quality],
+    videoBitsPerSecond: videoBitrate,
     ...(hasMixedAudio ? { audioBitsPerSecond: 128_000 } : {})
   });
 
