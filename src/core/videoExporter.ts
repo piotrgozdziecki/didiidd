@@ -116,14 +116,14 @@ function pickSupportedMimeType(withAudio: boolean): { mimeType: string; ext: str
   }
   const candidates = withAudio
     ? [
-        { mimeType: 'video/webm;codecs=vp9,opus', ext: 'webm' },
         { mimeType: 'video/webm;codecs=vp8,opus', ext: 'webm' },
+        { mimeType: 'video/webm;codecs=vp9,opus', ext: 'webm' },
         { mimeType: 'video/webm', ext: 'webm' },
         { mimeType: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', ext: 'mp4' }
       ]
     : [
-        { mimeType: 'video/webm;codecs=vp9', ext: 'webm' },
         { mimeType: 'video/webm;codecs=vp8', ext: 'webm' },
+        { mimeType: 'video/webm;codecs=vp9', ext: 'webm' },
         { mimeType: 'video/webm', ext: 'webm' },
         { mimeType: 'video/mp4;codecs=avc1.42E01E', ext: 'mp4' }
       ];
@@ -184,8 +184,15 @@ export async function renderProjectToVideo(
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
+  canvas.style.cssText =
+    'position:fixed;left:-9999px;top:0;width:2px;height:2px;pointer-events:none;opacity:0.01;z-index:-1;';
+  canvas.setAttribute('aria-hidden', 'true');
+  document.body?.appendChild(canvas);
   const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Nie można zainicjalizować kontekstu Canvas 2D.');
+  if (!ctx) {
+    canvas.remove();
+    throw new Error('Nie można zainicjalizować kontekstu Canvas 2D.');
+  }
 
   const clipMap = new Map(project.mediaLibrary.map((clip) => [clip.id, clip]));
   const imageCache = new Map<string, HTMLImageElement>();
@@ -231,6 +238,7 @@ export async function renderProjectToVideo(
     });
     videoCache.clear();
     imageCache.clear();
+    canvas.remove();
     const names = Array.from(failedSources).slice(0, 4).join(', ');
     const remaining = failedSources.size > 4 ? ` i ${failedSources.size - 4} kolejnych` : '';
     throw new Error(
@@ -251,13 +259,17 @@ export async function renderProjectToVideo(
     });
     videoCache.clear();
     imageCache.clear();
+    canvas.remove();
     const names = missingAudioTracks.slice(0, 3).map((track) => track.name).join(', ');
     throw new Error(
       `Nie można odczytać ścieżek audio: ${names}. Przywróć pliki audio w Bibliotece lub wczytaj projekt ponownie z Dysku Google.`
     );
   }
 
-  if (options.signal?.aborted) throw new Error('Eksport został anulowany.');
+  if (options.signal?.aborted) {
+    canvas.remove();
+    throw new Error('Eksport został anulowany.');
+  }
 
   // Mix BOTH native audio from video clips on timeline AND project music/voiceover tracks
   const activeVideoItemsWithAudio = sortedItems.filter((item) => {
@@ -279,6 +291,7 @@ export async function renderProjectToVideo(
     });
     videoCache.clear();
     imageCache.clear();
+    canvas.remove();
     throw new Error('Ta przeglądarka nie obsługuje miksowania audio wymaganego przez ten projekt.');
   }
 
@@ -288,39 +301,29 @@ export async function renderProjectToVideo(
   let audioSetupFailure: string | null = null;
 
   const renderFps = options.fps;
-  let manualStream: MediaStream | null = null;
-  try {
-    manualStream = canvas.captureStream(0);
-  } catch {
-    // Older mobile browsers reject a zero-FPS manual capture stream.
-  }
-  const manualTrack = manualStream?.getVideoTracks()[0] as
-    | (MediaStreamTrack & { requestFrame?: () => void })
-    | undefined;
-  const supportsManualFrame = typeof manualTrack?.requestFrame === 'function';
   let videoStream: MediaStream;
   try {
-    if (supportsManualFrame && manualStream) {
-      videoStream = manualStream;
-    } else {
-      manualStream?.getTracks().forEach((track) => track.stop());
-      videoStream = canvas.captureStream(renderFps);
-    }
+    videoStream = canvas.captureStream(0);
   } catch {
-    audioSources.forEach((source) => {
-      try { source.stop(); } catch {}
-    });
-    combinedTracks.forEach((track) => track.stop());
-    videoCache.forEach((video) => {
-      try {
-        video.pause();
-        video.removeAttribute('src');
-        video.load();
-      } catch {}
-    });
-    videoCache.clear();
-    imageCache.clear();
-    throw new Error('Nie udało się uruchomić przechwytywania obrazu. Spróbuj niższej rozdzielczości lub innej przeglądarki.');
+    try {
+      videoStream = canvas.captureStream(renderFps);
+    } catch {
+      audioSources.forEach((source) => {
+        try { source.stop(); } catch {}
+      });
+      combinedTracks.forEach((track) => track.stop());
+      videoCache.forEach((video) => {
+        try {
+          video.pause();
+          video.removeAttribute('src');
+          video.load();
+        } catch {}
+      });
+      videoCache.clear();
+      imageCache.clear();
+      canvas.remove();
+      throw new Error('Nie udało się uruchomić przechwytywania obrazu. Spróbuj niższej rozdzielczości lub innej przeglądarki.');
+    }
   }
   const activeVideoTrack = videoStream.getVideoTracks()[0] as
     | (MediaStreamTrack & { requestFrame?: () => void })
@@ -506,6 +509,7 @@ export async function renderProjectToVideo(
     });
     videoCache.clear();
     imageCache.clear();
+    canvas.remove();
 
     if (audioDecodeFailures.length > 0) {
       const names = Array.from(new Set(audioDecodeFailures)).slice(0, 3).join(', ');
@@ -546,6 +550,7 @@ export async function renderProjectToVideo(
       video.removeAttribute('src');
       video.load();
     });
+    canvas.remove();
     throw new Error('Przeglądarka nie potrafi utworzyć pliku w wybranym formacie. Spróbuj profilu 720p / 30 FPS.');
   }
 
@@ -792,12 +797,29 @@ export async function renderProjectToVideo(
 
   try {
     await drawFrameAt(0);
+    const recorderStarted = new Promise<void>((resolve) => {
+      const done = () => resolve();
+      recorder.addEventListener('start', done, { once: true });
+      window.setTimeout(done, 800);
+    });
     recorder.start(250);
     activeVideoTrack?.requestFrame?.();
+    await Promise.race([
+      recorderStarted,
+      (async () => {
+        for (let i = 0; i < 12 && recorder.state === 'recording'; i++) {
+          await new Promise((r) => setTimeout(r, 50));
+          activeVideoTrack?.requestFrame?.();
+        }
+      })()
+    ]);
+    await new Promise((r) => setTimeout(r, 40));
     options.onProgress(12, `Renderowanie wideo (${renderFps} FPS)...`);
 
     const frameIntervalMs = getRenderFrameIntervalMs(renderFps);
     const renderStartWall = performance.now();
+    let lastTickWall = renderStartWall;
+    let simTime = 0;
 
     while (true) {
       if (options.signal?.aborted) {
@@ -805,8 +827,18 @@ export async function renderProjectToVideo(
         throw new Error('Eksport został anulowany.');
       }
 
-      const elapsedSec = (performance.now() - renderStartWall) / 1000;
-      const simTime = Math.min(totalDuration, elapsedSec);
+      const now = performance.now();
+      const rawStepSec = Math.max(0, (now - lastTickWall) / 1000);
+      lastTickWall = now;
+
+      if (hasMixedAudio) {
+        simTime = Math.min(totalDuration, (now - renderStartWall) / 1000);
+      } else {
+        // Without an active real-time WebAudio stream, prevent single-frame encoder/GC stalls
+        // from skipping an entire short timeline in one jump.
+        const maxStepSec = Math.max(frameIntervalMs / 1000, 0.25);
+        simTime = Math.min(totalDuration, simTime + Math.min(rawStepSec, maxStepSec));
+      }
 
       await drawFrameAt(simTime);
       activeVideoTrack?.requestFrame?.();
@@ -817,12 +849,15 @@ export async function renderProjectToVideo(
         `Renderowanie ${renderFps} FPS · ${simTime.toFixed(1)}s / ${totalDuration.toFixed(1)}s`
       );
 
-      if (elapsedSec >= totalDuration) break;
-      await new Promise((r) => setTimeout(r, Math.min(frameIntervalMs, (totalDuration - elapsedSec) * 1000 + 8)));
+      if (simTime >= totalDuration) break;
+      await new Promise((r) =>
+        setTimeout(r, Math.min(frameIntervalMs, Math.max(8, (totalDuration - simTime) * 1000 + 8)))
+      );
     }
 
     pauseActiveVideo();
-    await new Promise((r) => setTimeout(r, Math.max(40, frameIntervalMs)));
+    activeVideoTrack?.requestFrame?.();
+    await new Promise((r) => setTimeout(r, chunks.length === 0 ? 220 : Math.max(80, frameIntervalMs)));
     options.onProgress(98, 'Finalizacja pliku wideo...');
     if (recorder.state === 'recording') {
       try {
@@ -833,6 +868,9 @@ export async function renderProjectToVideo(
       recorder.stop();
     }
     const blob = await stopPromise;
+    if (blob.size === 0) {
+      throw new Error('Wyrenderowany plik wideo jest pusty. Spróbuj ponownie lub wybierz profil 720p / 30 FPS.');
+    }
     const blobUrl = URL.createObjectURL(blob);
     options.onProgress(100, 'Eksport zakończony pomyślnie');
 
@@ -870,5 +908,6 @@ export async function renderProjectToVideo(
     imageCache.clear();
     canvas.width = 0;
     canvas.height = 0;
+    canvas.remove();
   }
 }

@@ -757,3 +757,160 @@ export async function loadProjectFromGoogleDrive(
     throw error;
   }
 }
+
+export interface DriveExportUploadResult {
+  fileId: string;
+  fileName: string;
+  folderName: string;
+  webViewLink?: string;
+}
+
+const EXPORTS_FOLDER_NAME = 'Kapi-Studio — Eksporty';
+
+async function findOrCreateExportsFolder(accessToken: string): Promise<DriveFile> {
+  const query = encodeURIComponent(
+    `trashed = false and mimeType = '${FOLDER_MIME}' and appProperties has { key = 'kapiStudio' and value = 'exports' }`
+  );
+  const found = await driveJson<DriveListResponse>(
+    `/files?q=${query}&pageSize=5&orderBy=modifiedTime desc&fields=files(id,name,mimeType,modifiedTime)`,
+    accessToken
+  );
+  if (found.files?.[0]) return found.files[0];
+
+  return driveJson<DriveFile>('/files?fields=id,name,mimeType,modifiedTime', accessToken, {
+    method: 'POST',
+    body: JSON.stringify({
+      name: EXPORTS_FOLDER_NAME,
+      mimeType: FOLDER_MIME,
+      appProperties: {
+        kapiStudio: 'exports'
+      }
+    })
+  });
+}
+
+export async function findExportedVideoInDrive(
+  fileName: string,
+  accessToken: string
+): Promise<{ id: string; name: string; webViewLink?: string } | null> {
+  const folder = await findOrCreateExportsFolder(accessToken);
+  const escapedName = fileName.replace(/['\\]/g, '\\$&');
+  const query = encodeURIComponent(
+    `'${folder.id}' in parents and trashed = false and name = '${escapedName}'`
+  );
+  const found = await driveJson<DriveListResponse>(
+    `/files?q=${query}&pageSize=1&orderBy=modifiedTime desc&fields=files(id,name,webViewLink)`,
+    accessToken
+  );
+  const existing = found.files?.[0];
+  return existing ? { id: existing.id, name: existing.name, webViewLink: existing.webViewLink } : null;
+}
+
+function uploadBlobToResumableUri(
+  uploadUrl: string,
+  blob: Blob,
+  mimeType: string,
+  onProgress?: (pct: number) => void
+): Promise<DriveFile> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', uploadUrl);
+    if (mimeType) {
+      xhr.setRequestHeader('Content-Type', mimeType);
+    }
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        onProgress?.(Math.min(99, Math.round((event.loaded / event.total) * 100)));
+      }
+    };
+
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          onProgress?.(100);
+          resolve(JSON.parse(xhr.responseText) as DriveFile);
+        } catch {
+          reject(new Error('Google Drive zwróciło nieprawidłową odpowiedź po przesłaniu wideo.'));
+        }
+        return;
+      }
+      reject(new DriveApiError(xhr.status, googleErrorMessage(xhr.status, xhr.responseText || '')));
+    };
+
+    xhr.onerror = () => {
+      reject(new Error('Błąd sieci podczas przesyłania pliku wideo na Dysk Google.'));
+    };
+
+    xhr.send(blob);
+  });
+}
+
+export async function uploadExportedVideoToDrive(options: {
+  blob: Blob;
+  fileName: string;
+  mimeType: string;
+  projectName: string;
+  accessToken: string;
+  existingFileId?: string;
+  onProgress?: (pct: number) => void;
+}): Promise<DriveExportUploadResult> {
+  const { blob, fileName, mimeType, projectName, accessToken, existingFileId, onProgress } = options;
+  const safeMime = mimeType || blob.type || 'video/webm';
+  const folder = await findOrCreateExportsFolder(accessToken);
+  const fields = 'id,name,mimeType,size,modifiedTime,webViewLink';
+
+  const metadata = {
+    name: fileName,
+    mimeType: safeMime,
+    ...(existingFileId ? {} : { parents: [folder.id] }),
+    appProperties: {
+      kapiStudio: 'exported_video',
+      kapiProjectName: projectName.slice(0, 100)
+    }
+  };
+
+  onProgress?.(2);
+
+  const sessionUrl = existingFileId
+    ? `${DRIVE_UPLOAD_API}/files/${encodeURIComponent(existingFileId)}?uploadType=resumable&fields=${fields}`
+    : `${DRIVE_UPLOAD_API}/files?uploadType=resumable&fields=${fields}`;
+
+  const sessionResponse = await fetch(sessionUrl, {
+    method: existingFileId ? 'PATCH' : 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json; charset=UTF-8',
+      'X-Upload-Content-Type': safeMime,
+      'X-Upload-Content-Length': String(blob.size)
+    },
+    body: JSON.stringify(metadata)
+  });
+
+  if (!sessionResponse.ok) {
+    const body = await sessionResponse.text().catch(() => '');
+    let message = body;
+    try {
+      message = JSON.parse(body)?.error?.message || body;
+    } catch {
+      // Keep raw text.
+    }
+    throw new DriveApiError(sessionResponse.status, googleErrorMessage(sessionResponse.status, message));
+  }
+
+  const uploadUrl = sessionResponse.headers.get('Location');
+  if (!uploadUrl) {
+    throw new Error('Google Drive nie zwróciło adresu sesji przesyłania wideo.');
+  }
+
+  const uploaded = await uploadBlobToResumableUri(uploadUrl, blob, safeMime, onProgress);
+
+  return {
+    fileId: uploaded.id,
+    fileName: uploaded.name || fileName,
+    folderName: folder.name || EXPORTS_FOLDER_NAME,
+    webViewLink:
+      uploaded.webViewLink || `https://drive.google.com/file/d/${encodeURIComponent(uploaded.id)}/view`
+  };
+}
+

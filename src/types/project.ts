@@ -184,4 +184,5 @@ export interface ExportHistoryItem {
   createdAt: string;
   blobUrl: string;
   mimeType: string;
+  blob?: Blob;
 }

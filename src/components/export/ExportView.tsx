@@ -1,14 +1,19 @@
-import React, { useState, useRef, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type { User } from 'firebase/auth';
 import {
   Download,
   ChevronDown,
   ChevronUp,
   CheckCircle2,
+  Cloud,
+  ExternalLink,
+  LoaderCircle,
   X,
   Film,
   Smartphone,
   Sparkles,
-  Play
+  Play,
+  UploadCloud
 } from 'lucide-react';
 import type {
   ExportHistoryItem,
@@ -25,6 +30,18 @@ import {
   slugifyFileName
 } from '../../core/timelineEngine';
 import { renderProjectToVideo } from '../../core/videoExporter';
+import {
+  DriveApiError,
+  findExportedVideoInDrive,
+  uploadExportedVideoToDrive,
+  type DriveExportUploadResult
+} from '../../core/googleDrive';
+import {
+  googleSignIn,
+  initAuth,
+  invalidateAccessToken
+} from '../../core/googleDriveAuth';
+import { ConfirmModal } from '../common/ConfirmModal';
 import { useStudioToast } from '../common/ToastContext';
 
 interface ExportViewProps {
@@ -111,13 +128,14 @@ export function ExportView({
   const [quality, setQuality] = useState<ExportQuality>(
     project.settings.targetResolution === '4k' ? 'maximum' : 'high'
   );
-  const selectedPreset = EXPORT_PRESETS.find(
-    (preset) =>
-      preset.resolution === resolution &&
-      preset.fps === fps &&
-      preset.quality === quality &&
-      (!preset.aspectRatio || preset.aspectRatio === project.settings.aspectRatio)
-  )?.id ?? null;
+  const selectedPreset =
+    EXPORT_PRESETS.find(
+      (preset) =>
+        preset.resolution === resolution &&
+        preset.fps === fps &&
+        preset.quality === quality &&
+        (!preset.aspectRatio || preset.aspectRatio === project.settings.aspectRatio)
+    )?.id ?? null;
   const [includeSubtitles, setIncludeSubtitles] = useState(true);
   const [includeLetterbox, setIncludeLetterbox] = useState(project.settings.letterbox !== 'none');
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -129,7 +147,35 @@ export function ExportView({
     exportHistory[0] || null
   );
 
+  // Google Drive export state (access token stored strictly in memory via googleDriveAuth)
+  const [driveUser, setDriveUser] = useState<User | null>(null);
+  const [driveToken, setDriveToken] = useState<string | null>(null);
+  const [isSigningInDrive, setIsSigningInDrive] = useState(false);
+  const [isUploadingDrive, setIsUploadingDrive] = useState(false);
+  const [driveUploadPct, setDriveUploadPct] = useState(0);
+  const [uploadingItemId, setUploadingItemId] = useState<string | null>(null);
+  const [driveUploadsById, setDriveUploadsById] = useState<Record<string, DriveExportUploadResult>>({});
+  const [pendingOverwrite, setPendingOverwrite] = useState<{
+    item: ExportHistoryItem;
+    blob: Blob;
+    existingFileId: string;
+  } | null>(null);
+
   const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    const unsubscribe = initAuth(
+      (user, token) => {
+        setDriveUser(user);
+        setDriveToken(token);
+      },
+      () => {
+        setDriveUser(null);
+        setDriveToken(null);
+      }
+    );
+    return unsubscribe;
+  }, []);
 
   const totalDuration = useMemo(
     () => getTotalTimelineDuration(project.timelineItems),
@@ -168,10 +214,121 @@ export function ExportView({
     }
   };
 
-  const handleStartExport = async () => {
+  const ensureDriveSession = async (): Promise<string | null> => {
+    if (driveToken) return driveToken;
+    setIsSigningInDrive(true);
+    try {
+      const result = await googleSignIn();
+      setDriveUser(result.user);
+      setDriveToken(result.accessToken);
+      return result.accessToken;
+    } catch (reason: any) {
+      toast.showError(
+        reason?.message || 'Logowanie przez Google zostało anulowane lub zablokowane.'
+      );
+      return null;
+    } finally {
+      setIsSigningInDrive(false);
+    }
+  };
+
+  const resolveBlobForExportItem = async (item: ExportHistoryItem): Promise<Blob> => {
+    if (item.blob && item.blob.size > 0) return item.blob;
+    const response = await fetch(item.blobUrl);
+    if (!response.ok) {
+      throw new Error('Nie udało się odczytać wyrenderowanego pliku wideo z pamięci.');
+    }
+    const blob = await response.blob();
+    if (blob.size === 0) {
+      throw new Error('Wyrenderowany plik wideo jest pusty.');
+    }
+    return blob;
+  };
+
+  const performDriveUpload = async (
+    item: ExportHistoryItem,
+    blob: Blob,
+    token: string,
+    existingFileId?: string
+  ) => {
+    setIsUploadingDrive(true);
+    setUploadingItemId(item.id);
+    setDriveUploadPct(2);
+    try {
+      const uploaded = await uploadExportedVideoToDrive({
+        blob,
+        fileName: item.fileName,
+        mimeType: item.mimeType,
+        projectName: project.name,
+        accessToken: token,
+        existingFileId,
+        onProgress: setDriveUploadPct
+      });
+      setDriveUploadsById((prev) => ({ ...prev, [item.id]: uploaded }));
+      toast.showSuccess(
+        `Wysłano „${uploaded.fileName}” do folderu „${uploaded.folderName}” na Dysku Google.`
+      );
+    } catch (reason: any) {
+      if (reason instanceof DriveApiError && reason.status === 401) {
+        invalidateAccessToken();
+        setDriveToken(null);
+        toast.showError('Sesja Google wygasła. Kliknij ponownie eksport na Dysk, aby się zalogować.');
+        return;
+      }
+      toast.showError(reason?.message || 'Nie udało się przesłać wideo na Dysk Google.');
+    } finally {
+      setIsUploadingDrive(false);
+      setUploadingItemId(null);
+      setDriveUploadPct(0);
+    }
+  };
+
+  const handleUploadExportItemToDrive = async (
+    item: ExportHistoryItem,
+    overrideToken?: string
+  ) => {
+    const token = overrideToken || (await ensureDriveSession());
+    if (!token) return;
+
+    setIsUploadingDrive(true);
+    setUploadingItemId(item.id);
+    setDriveUploadPct(1);
+    try {
+      const blob = await resolveBlobForExportItem(item);
+      const existing = await findExportedVideoInDrive(item.fileName, token);
+      if (existing) {
+        setIsUploadingDrive(false);
+        setUploadingItemId(null);
+        setDriveUploadPct(0);
+        setPendingOverwrite({ item, blob, existingFileId: existing.id });
+        return;
+      }
+      await performDriveUpload(item, blob, token);
+    } catch (reason: any) {
+      setIsUploadingDrive(false);
+      setUploadingItemId(null);
+      setDriveUploadPct(0);
+      if (reason instanceof DriveApiError && reason.status === 401) {
+        invalidateAccessToken();
+        setDriveToken(null);
+        toast.showError('Sesja Google wygasła. Zaloguj się ponownie do Dysku Google.');
+        return;
+      }
+      toast.showError(reason?.message || 'Nie udało się przygotować wysyłki na Dysk Google.');
+    }
+  };
+
+  const runExport = async (alsoUploadToDrive: boolean) => {
     if (project.timelineItems.length === 0) {
       toast.showWarning('Dodaj najpierw ujęcia na oś czasu, zanim uruchomisz eksport.');
       return;
+    }
+
+    let tokenForDrive: string | undefined;
+    if (alsoUploadToDrive) {
+      const token = await ensureDriveSession();
+      if (!token) return;
+      tokenForDrive = token;
     }
 
     const controller = new AbortController();
@@ -207,12 +364,20 @@ export function ExportView({
         sizeBytes: result.blob.size,
         createdAt: new Date().toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }),
         blobUrl: result.blobUrl,
-        mimeType: result.mimeType
+        mimeType: result.mimeType,
+        blob: result.blob
       };
 
       setLatestOutput(record);
       onExportComplete(record);
-      toast.showSuccess(`Wyeksportowano plik ${fileName} (${formatSize(result.blob.size)}).`);
+
+      if (alsoUploadToDrive && tokenForDrive) {
+        setIsRendering(false);
+        abortRef.current = null;
+        await handleUploadExportItemToDrive(record, tokenForDrive);
+      } else {
+        toast.showSuccess(`Wyeksportowano plik ${fileName} (${formatSize(result.blob.size)}).`);
+      }
     } catch (err: any) {
       if (err?.message?.includes('anulowany')) {
         toast.showInfo('Eksport został zatrzymany.');
@@ -229,6 +394,9 @@ export function ExportView({
     abortRef.current?.abort();
   };
 
+  const latestDriveUpload = latestOutput ? driveUploadsById[latestOutput.id] : undefined;
+  const isBusyAny = isRendering || isUploadingDrive || isSigningInDrive;
+
   return (
     <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar">
       <div className="max-w-5xl mx-auto w-full px-4 sm:px-6 py-6 sm:py-8 space-y-6">
@@ -236,7 +404,7 @@ export function ExportView({
           <div>
             <h1 className="text-xl sm:text-2xl font-bold text-white">Eksport wideo</h1>
             <p className="text-xs sm:text-sm text-zinc-400 mt-1">
-              Wybierz gotowy profil jakości i wyrenderuj plik gotowy do publikacji.
+              Wybierz profil jakości, wyrenderuj plik lub wyślij gotowe wideo bezpośrednio na Dysk Google.
             </p>
           </div>
           <div className="text-xs font-mono tabular-nums text-zinc-400">
@@ -255,7 +423,7 @@ export function ExportView({
                 <button
                   key={preset.id}
                   type="button"
-                  disabled={isRendering}
+                  disabled={isBusyAny}
                   onClick={() => applyPreset(preset)}
                   className={`p-3.5 rounded-xl border text-left transition-colors cursor-pointer disabled:opacity-50 ${
                     isSelected
@@ -370,7 +538,7 @@ export function ExportView({
           )}
         </section>
 
-        {/* Single Primary Export CTA Card */}
+        {/* Primary Export CTA Card */}
         <section className="rounded-2xl bg-[#15171B] border border-white/[0.08] p-5 sm:p-6 space-y-4">
           {project.timelineItems.length === 0 ? (
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -414,35 +582,60 @@ export function ExportView({
               </div>
             </div>
           ) : (
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div className="space-y-1">
                 <p className="text-sm font-bold text-white">Gotowy do renderowania</p>
                 <p className="text-xs text-zinc-400 font-mono tabular-nums">
                   {project.name} · {dims.width}×{dims.height} · {fps} FPS ·{' '}
                   {formatTimeSimple(totalDuration)}
                 </p>
+                {driveUser?.email && driveToken && (
+                  <p className="text-[11px] text-zinc-400 flex items-center gap-1.5 pt-0.5">
+                    <Cloud className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    <span className="truncate">Połączono z Dyskiem Google: {driveUser.email}</span>
+                  </p>
+                )}
               </div>
 
-              <button
-                type="button"
-                onClick={handleStartExport}
-                className="px-6 py-3 min-h-[46px] rounded-xl bg-[#D5D8DE] hover:bg-[#F2F3F5] text-[#08090B] text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <Download className="w-4 h-4 stroke-[2.5]" />
-                <span>Rozpocznij eksport</span>
-              </button>
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => void runExport(true)}
+                  disabled={isBusyAny}
+                  className="px-4 py-3 min-h-[46px] rounded-xl border border-white/15 bg-[#202328] hover:bg-[#2A2D32] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
+                >
+                  {isSigningInDrive || (isUploadingDrive && !uploadingItemId) ? (
+                    <LoaderCircle className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Cloud className="w-4 h-4 text-[#F2F3F5]" />
+                  )}
+                  <span>
+                    {driveToken ? 'Renderuj i wyślij na Dysk' : 'Eksportuj na Dysk Google'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => void runExport(false)}
+                  disabled={isBusyAny}
+                  className="px-6 py-3 min-h-[46px] rounded-xl bg-[#D5D8DE] hover:bg-[#F2F3F5] text-[#08090B] text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
+                >
+                  <Download className="w-4 h-4 stroke-[2.5]" />
+                  <span>Rozpocznij eksport</span>
+                </button>
+              </div>
             </div>
           )}
         </section>
 
-        {/* Latest Rendered Output Preview & Download */}
+        {/* Latest Rendered Output Preview, Local Download & Direct Google Drive Export */}
         {latestOutput && (
           <section className="rounded-2xl bg-[#15171B] border border-emerald-500/35 p-5 space-y-4 animate-fade-in">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
                 <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
-                <div>
-                  <p className="text-sm font-bold text-white">{latestOutput.fileName}</p>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-white truncate">{latestOutput.fileName}</p>
                   <p className="text-xs text-zinc-400 font-mono tabular-nums">
                     {latestOutput.resolutionLabel} · cel {latestOutput.fps} FPS ·{' '}
                     {formatSize(latestOutput.sizeBytes)} · {latestOutput.createdAt}
@@ -450,15 +643,63 @@ export function ExportView({
                 </div>
               </div>
 
-              <a
-                href={latestOutput.blobUrl}
-                download={latestOutput.fileName}
-                className="px-4 py-2.5 min-h-[42px] rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#08090B] text-xs sm:text-sm font-bold flex items-center justify-center gap-2 whitespace-nowrap"
-              >
-                <Download className="w-4 h-4 stroke-[2.5]" />
-                <span>Pobierz wideo na dysk</span>
-              </a>
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
+                {latestDriveUpload ? (
+                  <a
+                    href={latestDriveUpload.webViewLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-4 py-2.5 min-h-[42px] rounded-xl border border-emerald-400/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-200 text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 whitespace-nowrap"
+                  >
+                    <ExternalLink className="w-4 h-4 shrink-0" />
+                    <span>Otwórz na Dysku Google</span>
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={isBusyAny}
+                    onClick={() => void handleUploadExportItemToDrive(latestOutput)}
+                    className="px-4 py-2.5 min-h-[42px] rounded-xl border border-white/15 bg-[#202328] hover:bg-[#2A2D32] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer disabled:opacity-50"
+                  >
+                    {isUploadingDrive && uploadingItemId === latestOutput.id ? (
+                      <>
+                        <LoaderCircle className="w-4 h-4 animate-spin" />
+                        <span>Wysyłanie na Dysk ({driveUploadPct}%)</span>
+                      </>
+                    ) : (
+                      <>
+                        <UploadCloud className="w-4 h-4" />
+                        <span>Wyślij na Dysk Google</span>
+                      </>
+                    )}
+                  </button>
+                )}
+
+                <a
+                  href={latestOutput.blobUrl}
+                  download={latestOutput.fileName}
+                  className="px-4 py-2.5 min-h-[42px] rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#08090B] text-xs sm:text-sm font-bold flex items-center justify-center gap-2 whitespace-nowrap"
+                >
+                  <Download className="w-4 h-4 stroke-[2.5]" />
+                  <span>Pobierz wideo na dysk</span>
+                </a>
+              </div>
             </div>
+
+            {isUploadingDrive && uploadingItemId === latestOutput.id && (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs text-zinc-300">
+                  <span>Przesyłanie ukończonego wideo na Dysk Google…</span>
+                  <span className="font-mono tabular-nums font-semibold">{driveUploadPct}%</span>
+                </div>
+                <div className="h-2 w-full rounded-full bg-[#090A0C] overflow-hidden">
+                  <div
+                    className="h-full bg-emerald-400 transition-all duration-150"
+                    style={{ width: `${driveUploadPct}%` }}
+                  />
+                </div>
+              </div>
+            )}
 
             <div className="rounded-xl overflow-hidden bg-black border border-white/10 max-h-72 flex items-center justify-center">
               <video
@@ -478,40 +719,98 @@ export function ExportView({
               Historia ostatnich eksportów ({exportHistory.length})
             </h2>
             <div className="rounded-xl bg-[#15171B] border border-white/[0.08] divide-y divide-white/[0.06]">
-              {exportHistory.map((item) => (
-                <div
-                  key={item.id}
-                  className="px-4 py-3 flex items-center justify-between gap-3 text-xs"
-                >
-                  <div className="min-w-0">
-                    <p className="font-medium text-white truncate">{item.fileName}</p>
-                    <p className="text-zinc-400 font-mono tabular-nums">
-                      {item.resolutionLabel} · {formatSize(item.sizeBytes)} · {item.createdAt}
-                    </p>
+              {exportHistory.map((item) => {
+                const uploaded = driveUploadsById[item.id];
+                const isUploadingThis = isUploadingDrive && uploadingItemId === item.id;
+                return (
+                  <div
+                    key={item.id}
+                    className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-medium text-white truncate">{item.fileName}</p>
+                      <p className="text-zinc-400 font-mono tabular-nums">
+                        {item.resolutionLabel} · {formatSize(item.sizeBytes)} · {item.createdAt}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setLatestOutput(item)}
+                        className="px-2.5 py-1.5 rounded-lg bg-[#202328] hover:bg-[#2A2D32] text-zinc-200 flex items-center gap-1 cursor-pointer"
+                      >
+                        <Play className="w-3 h-3 text-[#F2F3F5]" />
+                        <span>Podgląd</span>
+                      </button>
+
+                      {uploaded ? (
+                        <a
+                          href={uploaded.webViewLink}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-200 font-semibold flex items-center gap-1"
+                        >
+                          <ExternalLink className="w-3 h-3" />
+                          <span>Dysk Google</span>
+                        </a>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={isBusyAny}
+                          onClick={() => void handleUploadExportItemToDrive(item)}
+                          className="px-2.5 py-1.5 rounded-lg bg-[#202328] hover:bg-[#2A2D32] text-zinc-200 flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                        >
+                          {isUploadingThis ? (
+                            <LoaderCircle className="w-3 h-3 animate-spin" />
+                          ) : (
+                            <Cloud className="w-3 h-3" />
+                          )}
+                          <span>{isUploadingThis ? `${driveUploadPct}%` : 'Na Dysk'}</span>
+                        </button>
+                      )}
+
+                      <a
+                        href={item.blobUrl}
+                        download={item.fileName}
+                        className="px-2.5 py-1.5 rounded-lg bg-[#D5D8DE]/15 hover:bg-[#D5D8DE]/25 text-[#F2F3F5] font-semibold"
+                      >
+                        Pobierz
+                      </a>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setLatestOutput(item)}
-                      className="px-2.5 py-1.5 rounded-lg bg-[#202328] hover:bg-[#2A2D32] text-zinc-200 flex items-center gap-1 cursor-pointer"
-                    >
-                      <Play className="w-3 h-3 text-[#F2F3F5]" />
-                      <span>Podgląd</span>
-                    </button>
-                    <a
-                      href={item.blobUrl}
-                      download={item.fileName}
-                      className="px-2.5 py-1.5 rounded-lg bg-[#D5D8DE]/15 hover:bg-[#D5D8DE]/25 text-[#F2F3F5] font-semibold"
-                    >
-                      Pobierz
-                    </a>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </section>
         )}
       </div>
+
+      <ConfirmModal
+        isOpen={pendingOverwrite !== null}
+        title="Nadpisać wideo na Dysku Google?"
+        message={
+          pendingOverwrite
+            ? `W folderze „Kapi-Studio — Eksporty” na Twoim Dysku Google istnieje już plik „${pendingOverwrite.item.fileName}”. Czy zastąpić go nowo wyeksportowanym filmem?`
+            : ''
+        }
+        confirmLabel="Nadpisz na Dysku"
+        onCancel={() => setPendingOverwrite(null)}
+        onConfirm={() => {
+          const target = pendingOverwrite;
+          setPendingOverwrite(null);
+          if (!target) return;
+          void (async () => {
+            const token = driveToken || (await ensureDriveSession());
+            if (!token) return;
+            await performDriveUpload(
+              target.item,
+              target.blob,
+              token,
+              target.existingFileId
+            );
+          })();
+        }}
+      />
     </div>
   );
 }
