@@ -8,7 +8,8 @@ import { urlRegistry } from './storage';
 const GOOGLE_IDENTITY_URL = 'https://accounts.google.com/gsi/client';
 const DRIVE_API = 'https://www.googleapis.com/drive/v3';
 const DRIVE_UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3';
-const DRIVE_SCOPE = 'openid email profile https://www.googleapis.com/auth/drive.file';
+const DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+const DRIVE_SCOPE = `openid email profile ${DRIVE_FILE_SCOPE}`;
 // Client IDs are public identifiers in browser OAuth flows; never place a client secret here.
 export const GOOGLE_OAUTH_CLIENT_ID =
   import.meta.env?.VITE_GOOGLE_CLIENT_ID?.trim() ||
@@ -20,6 +21,7 @@ let googleScriptPromise: Promise<void> | null = null;
 export interface GoogleTokenResponse {
   access_token?: string;
   expires_in?: number;
+  scope?: string;
   error?: string;
   error_description?: string;
 }
@@ -66,6 +68,7 @@ interface GoogleIdentityLibrary {
         callback: (response: GoogleTokenResponse) => void;
         error_callback?: (error: { type?: string; message?: string }) => void;
       }): DriveTokenClient;
+      hasGrantedAllScopes?(response: GoogleTokenResponse, firstScope: string, ...restScopes: string[]): boolean;
       revoke?(token: string, callback: () => void): void;
     };
   };
@@ -79,6 +82,11 @@ declare global {
 
 export function isGoogleDriveConfigured(): boolean {
   return Boolean(GOOGLE_OAUTH_CLIENT_ID);
+}
+
+/** Checks the Drive file scope returned by Google before enabling Drive operations. */
+export function hasGoogleDriveFileScope(scope?: string): boolean {
+  return Boolean(scope?.split(/\s+/).includes(DRIVE_FILE_SCOPE));
 }
 
 export async function loadGoogleIdentityScript(): Promise<void> {
@@ -140,6 +148,14 @@ export function requestGoogleDriveAccessToken(clientId: string): Promise<{
           return;
         }
 
+        const hasDrivePermission = oauth.hasGrantedAllScopes
+          ? oauth.hasGrantedAllScopes(response, DRIVE_FILE_SCOPE)
+          : hasGoogleDriveFileScope(response.scope);
+        if (!hasDrivePermission) {
+          reject(new Error('Nie przyznano uprawnienia Google Drive (drive.file). Zaloguj się ponownie i zaakceptuj dostęp do plików Kapi-Studio.'));
+          return;
+        }
+
         const lifetime = Math.max(60, Number(response.expires_in) || 3600);
         resolve({
           accessToken: response.access_token,
@@ -152,7 +168,7 @@ export function requestGoogleDriveAccessToken(clientId: string): Promise<{
     });
 
     // This call is made directly from the Connect button handler to preserve the popup gesture.
-    client.requestAccessToken({ prompt: 'consent' });
+    client.requestAccessToken();
   });
 }
 
@@ -364,7 +380,7 @@ async function uploadDriveFile(
       method: existingFile ? 'PATCH' : 'POST',
       headers: {
         Authorization: `Bearer ${accessToken}`,
-        'Content-Type': 'application/json',
+        'Content-Type': 'application/json; charset=UTF-8',
         'X-Upload-Content-Type': mimeType,
         'X-Upload-Content-Length': String(blob.size)
       },
@@ -377,12 +393,10 @@ async function uploadDriveFile(
     const uploadUrl = sessionResponse.headers.get('Location');
     if (!uploadUrl) throw new Error('Google Drive nie zwrócił adresu sesji przesyłania pliku.');
 
+    // The resumable session URI is the upload capability returned by Drive.
+    // The access token is required when creating the session, not on this data PUT.
     const uploadResponse = await fetch(uploadUrl, {
       method: 'PUT',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        'Content-Type': mimeType
-      },
       body: blob
     });
     if (!uploadResponse.ok) {
