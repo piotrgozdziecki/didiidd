@@ -83,13 +83,22 @@ export function MediaManager({
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
+  const visibleIds = filteredClips.map((clip) => clip.id);
+  const allVisibleSelected =
+    visibleIds.length > 0 && visibleIds.every((id) => selectedIds.includes(id));
+
   const toggleSelectAll = () => {
-    if (selectedIds.length === filteredClips.length && filteredClips.length > 0) {
-      setSelectedIds([]);
-    } else {
-      setSelectedIds(filteredClips.map((c) => c.id));
-    }
+    const visibleSet = new Set(visibleIds);
+    setSelectedIds((prev) => {
+      if (allVisibleSelected) return prev.filter((id) => !visibleSet.has(id));
+      return Array.from(new Set([...prev, ...visibleIds]));
+    });
   };
+
+  useEffect(() => {
+    const availableIds = new Set(safeClips.map((clip) => clip.id));
+    setSelectedIds((prev) => prev.filter((id) => availableIds.has(id)));
+  }, [safeClips]);
 
   const handleAddSelectedToTimeline = () => {
     const chosen = safeClips.filter((c) => selectedIds.includes(c.id));
@@ -179,9 +188,7 @@ export function MediaManager({
                     }}
                     className="w-full px-3 py-2 rounded-lg text-left text-xs text-zinc-200 hover:bg-[#23262d] cursor-pointer"
                   >
-                    {selectedIds.length === filteredClips.length && filteredClips.length > 0
-                      ? 'Odznacz wszystkie'
-                      : 'Zaznacz wszystkie widoczne'}
+                    {allVisibleSelected ? 'Odznacz widoczne' : 'Zaznacz wszystkie widoczne'}
                   </button>
                   <button
                     type="button"
