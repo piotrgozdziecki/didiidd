@@ -269,31 +269,56 @@ export const studioStorage = {
   },
 
   async loadProjectDraft(): Promise<ProjectState | null> {
+    let readError: unknown = null;
     const db = await openDb();
+
     if (db) {
       try {
-        const fromDb = await new Promise<ProjectState | null>((resolve) => {
+        const fromDb = await new Promise<ProjectState | null>((resolve, reject) => {
           try {
             const tx = db.transaction(STORE_DRAFTS, 'readonly');
             const req = tx.objectStore(STORE_DRAFTS).get('main-project');
             req.onsuccess = () => resolve((req.result as ProjectState) || null);
-            req.onerror = () => resolve(null);
-            tx.onabort = () => resolve(null);
-          } catch {
-            resolve(null);
+            req.onerror = () => reject(
+              req.error || new Error('Nie udało się odczytać szkicu projektu z IndexedDB.')
+            );
+            tx.onabort = () => reject(
+              tx.error || new Error('Odczyt szkicu projektu z IndexedDB został przerwany.')
+            );
+          } catch (error) {
+            reject(
+              error instanceof Error
+                ? error
+                : new Error('Nie udało się rozpocząć odczytu szkicu projektu z IndexedDB.')
+            );
           }
         });
         if (fromDb) return fromDb;
+      } catch (error) {
+        readError = error;
       } finally {
         db.close();
       }
+    } else if (typeof indexedDB !== 'undefined') {
+      // IndexedDB exists but could not be opened. Do not silently interpret
+      // this as a first visit: a previously saved media project may be at risk.
+      readError = new Error('Nie udało się otworzyć lokalnej bazy projektu w IndexedDB.');
     }
 
     try {
       const raw = localStorage.getItem(LS_FALLBACK_KEY);
       if (raw) return JSON.parse(raw) as ProjectState;
-    } catch {
-      return null;
+    } catch (error) {
+      readError = readError || error;
+    }
+
+    if (readError) {
+      const detail = readError instanceof Error ? readError.message : '';
+      throw new Error(
+        detail
+          ? `Nie udało się odczytać lokalnego projektu. Dane nie zostały zastąpione projektem demonstracyjnym. ${detail}`
+          : 'Nie udało się odczytać lokalnego projektu. Dane nie zostały zastąpione projektem demonstracyjnym.'
+      );
     }
 
     return null;
