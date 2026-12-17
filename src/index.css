@@ -25,6 +25,8 @@
   }
 
   html {
+    font-size: clamp(14px, calc(13.5px + 0.18vw), 16px);
+    min-width: 320px;
     font-family: var(--font-sans);
     background-color: var(--bg-canvas);
     color: var(--text-primary);
@@ -36,8 +38,12 @@
 
   body {
     margin: 0;
+    min-height: 100svh;
     min-height: 100dvh;
+    min-width: 320px;
     background-color: var(--bg-canvas);
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
     color: var(--text-primary);
     overflow-x: hidden;
     overscroll-behavior-y: none;
@@ -66,7 +72,9 @@
   }
 
   #root {
+    min-height: 100svh;
     min-height: 100dvh;
+    min-width: 320px;
     width: 100%;
     display: flex;
     flex-direction: column;
@@ -178,7 +186,56 @@
 
 
 /* Kapi-Studio responsive editor polish */
-.studio-shell { background: var(--bg-canvas); color: var(--text-primary); }
-@media (max-width: 1023px) { .mobile-workspace-dock { max-height: min(44dvh, 390px); } }
-@media (max-width: 1023px) and (orientation: landscape) { .mobile-workspace-dock { max-height: 38dvh; } }
-@media (max-width: 420px) { .mobile-workspace-dock .dock-tab-label { font-size: 10px; } }
+ .studio-shell {
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  min-width: 320px;
+  min-height: 100svh;
+  min-height: 100dvh;
+  isolation: isolate;
+}
+
+.studio-shell main,
+.studio-shell aside,
+.mobile-workspace-dock,
+.custom-scrollbar {
+  overscroll-behavior: contain;
+}
+
+@media (max-width: 1023px) {
+  .mobile-workspace-dock {
+    max-height: min(42dvh, 360px);
+  }
+}
+
+@media (max-width: 1023px) and (orientation: landscape) {
+  .mobile-workspace-dock {
+    max-height: min(34dvh, 220px);
+  }
+}
+
+@media (max-width: 420px) {
+  .mobile-workspace-dock .dock-tab-label {
+    font-size: 10px;
+  }
+}
+
+@media (max-height: 560px) and (orientation: landscape) {
+  .studio-shell main {
+    padding-bottom: max(42px, env(safe-area-inset-bottom));
+  }
+  .mobile-workspace-dock {
+    max-height: 30dvh;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
