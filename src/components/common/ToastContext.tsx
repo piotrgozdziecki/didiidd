@@ -68,12 +68,12 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               ? 'text-rose-400'
               : toast.kind === 'warning'
               ? 'text-amber-400'
-              : 'text-[#2dd4bf]';
+              : 'text-[#43edc4]';
 
           return (
             <div
               key={toast.id}
-              className="pointer-events-auto flex items-center gap-2.5 bg-[#1a1d24] border border-white/12 text-[#f4f5f7] px-3.5 py-2.5 rounded-xl shadow-2xl text-xs animate-fade-in"
+              className="pointer-events-auto flex items-center gap-2.5 bg-[#23262d] border border-white/12 text-[#f4f5f7] px-3.5 py-2.5 rounded-xl shadow-2xl text-xs animate-fade-in"
             >
               <Icon className={`w-4 h-4 shrink-0 ${iconColor}`} />
               <span className="flex-1 leading-snug">{toast.message}</span>
