@@ -692,13 +692,37 @@ export function useProject() {
         );
         setSaveStatus('saved');
       } catch (reason) {
+        // A failed cloud/JSON restore must not leave newly-created Blob URLs alive.
+        const currentUrls = new Set<string>();
+        const collectCurrentUrl = (url?: string) => {
+          if (url?.startsWith('blob:')) currentUrls.add(url);
+        };
+        project.mediaLibrary.forEach((clip) => collectCurrentUrl(clip.objectUrl));
+        project.audioTracks.forEach((track) => collectCurrentUrl(track.objectUrl));
+        project.sequences.forEach((sequence) =>
+          sequence.audioTracks.forEach((track) => collectCurrentUrl(track.objectUrl))
+        );
+
+        const importedUrls = new Set<string>();
+        const collectImportedUrl = (url?: string) => {
+          if (url?.startsWith('blob:')) importedUrls.add(url);
+        };
+        migrated.mediaLibrary.forEach((clip) => collectImportedUrl(clip.objectUrl));
+        migrated.audioTracks.forEach((track) => collectImportedUrl(track.objectUrl));
+        migrated.sequences.forEach((sequence) =>
+          sequence.audioTracks.forEach((track) => collectImportedUrl(track.objectUrl))
+        );
+
+        importedUrls.forEach((url) => {
+          if (!currentUrls.has(url)) urlRegistry.release(url);
+        });
         setSaveStatus('error');
         throw reason instanceof Error
           ? reason
           : new Error('Nie udało się zapisać projektu i materiałów do pamięci lokalnej.');
       }
     },
-    [cacheLiveRefs, pruneHistoryAssets]
+    [cacheLiveRefs, pruneHistoryAssets, project]
   );
 
   const resetProject = useCallback(
