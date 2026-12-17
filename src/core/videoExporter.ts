@@ -214,10 +214,38 @@ export async function renderProjectToVideo(
   }
 
   if (failedSources.size > 0) {
+    videoCache.forEach((video) => {
+      try {
+        video.pause();
+        video.removeAttribute('src');
+        video.load();
+      } catch {}
+    });
+    videoCache.clear();
+    imageCache.clear();
     const names = Array.from(failedSources).slice(0, 4).join(', ');
     const remaining = failedSources.size > 4 ? ` i ${failedSources.size - 4} kolejnych` : '';
     throw new Error(
       `Nie można odczytać materiałów potrzebnych do eksportu: ${names}${remaining}. Sprawdź pliki w Bibliotece i przywróć brakujące źródła.`
+    );
+  }
+
+  const missingAudioTracks = project.audioTracks.filter(
+    (track) => !track.muted && track.duration > 0 && !track.objectUrl
+  );
+  if (missingAudioTracks.length > 0) {
+    videoCache.forEach((video) => {
+      try {
+        video.pause();
+        video.removeAttribute('src');
+        video.load();
+      } catch {}
+    });
+    videoCache.clear();
+    imageCache.clear();
+    const names = missingAudioTracks.slice(0, 3).map((track) => track.name).join(', ');
+    throw new Error(
+      `Nie można odczytać ścieżek audio: ${names}. Przywróć pliki audio w Bibliotece lub wczytaj projekt ponownie z Dysku Google.`
     );
   }
 
@@ -437,13 +465,20 @@ export async function renderProjectToVideo(
     throw new Error('Przeglądarka nie potrafi utworzyć pliku w wybranym formacie. Spróbuj profilu 720p / 30 FPS.');
   }
 
+  const actualMimeType = recorder.mimeType || mimeType;
+  const actualFileExtension = actualMimeType.includes('mp4')
+    ? 'mp4'
+    : actualMimeType.includes('webm')
+      ? 'webm'
+      : ext;
+
   recorder.ondataavailable = (ev) => {
     if (ev.data && ev.data.size > 0) chunks.push(ev.data);
   };
 
   const stopPromise = new Promise<Blob>((resolve, reject) => {
     recorder.onstop = () => {
-      resolve(new Blob(chunks, { type: mimeType }));
+      resolve(new Blob(chunks, { type: actualMimeType }));
     };
     recorder.onerror = () => {
       reject(new Error('Błąd kodera wideo podczas zapisu strumienia.'));
@@ -720,8 +755,8 @@ export async function renderProjectToVideo(
     return {
       blob,
       blobUrl,
-      mimeType,
-      fileExtension: ext,
+      mimeType: actualMimeType,
+      fileExtension: actualFileExtension,
       durationSec: totalDuration,
       width,
       height
