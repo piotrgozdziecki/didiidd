@@ -126,6 +126,24 @@ export function getTotalTimelineDuration(items: TimelineItem[]): number {
   return items.reduce((max, item) => Math.max(max, item.timelineStart + item.duration), 0);
 }
 
+/** Shared fade envelope used by both timeline preview and final audio rendering. */
+export function getAudioTrackFadeGain(track: AudioTrackItem, elapsedSeconds: number): number {
+  if (!Number.isFinite(elapsedSeconds) || elapsedSeconds < 0 || elapsedSeconds > track.duration) {
+    return 0;
+  }
+
+  const duration = Math.max(0, track.duration);
+  if (duration <= 0) return 0;
+
+  const fadeInDuration = track.fadeIn > 0.05 ? Math.min(track.fadeIn, duration * 0.4) : 0;
+  const fadeOutDuration = track.fadeOut > 0.05 ? Math.min(track.fadeOut, duration * 0.4) : 0;
+  const fadeInGain = fadeInDuration > 0 ? Math.min(1, elapsedSeconds / fadeInDuration) : 1;
+  const remaining = Math.max(0, duration - elapsedSeconds);
+  const fadeOutGain = fadeOutDuration > 0 ? Math.min(1, remaining / fadeOutDuration) : 1;
+
+  return Math.max(0, Math.min(1, Math.min(fadeInGain, fadeOutGain)));
+}
+
 /** Finds the audio-library entry that owns a timeline track, including legacy projects. */
 export function findAudioSourceClip(
   track: AudioTrackItem,
