@@ -171,6 +171,10 @@ export function MontageView({
   const aspectMode = project.settings.aspectRatio;
   const targetFps = project.settings.targetFps || 30;
 
+  useEffect(() => {
+    setVolume(project.settings.masterVolume ?? 0.9);
+  }, [project.settings.masterVolume]);
+
   // Keep selectedItemId valid
   useEffect(() => {
     if (sortedItems.length === 0) {
@@ -1694,7 +1698,7 @@ export function MontageView({
                     max={1}
                     step={0.05}
                     value={isMuted ? 0 : volume}
-                    aria-label="Głośność główna"
+                    aria-label="Głośność podglądu"
                     onChange={(e) => {
                       setVolume(parseFloat(e.target.value));
                       if (isMuted) setIsMuted(false);
