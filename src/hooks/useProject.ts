@@ -104,8 +104,14 @@ export function useProject() {
             })
           );
 
-          const restoredAudio = await Promise.all(
-            migrated.audioTracks.map(async (track) => {
+          const allAudioTracks = Array.from(
+            new Map(
+              [...migrated.audioTracks, ...migrated.sequences.flatMap((sequence) => sequence.audioTracks)]
+                .map((track) => [track.id, track])
+            ).values()
+          );
+          const restoredAllAudio = await Promise.all(
+            allAudioTracks.map(async (track) => {
               const sourceClip = findAudioSourceClip(track, restoredClips);
               if (sourceClip?.objectUrl) {
                 return {
@@ -125,7 +131,8 @@ export function useProject() {
               return track;
             })
           );
-          const audioById = new Map(restoredAudio.map((track) => [track.id, track]));
+          const audioById = new Map(restoredAllAudio.map((track) => [track.id, track]));
+          const restoredAudio = migrated.audioTracks.map((track) => audioById.get(track.id) || track);
 
           const hydrated: ProjectState = {
             ...migrated,
@@ -337,7 +344,22 @@ export function useProject() {
           if (track.objectUrl) keptUrls.add(track.objectUrl);
         });
 
-        const nextAudioIds = new Set(next.audioTracks.map((track) => track.id));
+        const allPreviousAudioTracks = [
+          ...prev.audioTracks,
+          ...prev.sequences.flatMap((sequence) => sequence.audioTracks)
+        ];
+        const allNextAudioIds = new Set([
+          ...next.audioTracks.map((track) => track.id),
+          ...next.sequences.flatMap((sequence) => sequence.audioTracks.map((track) => track.id))
+        ]);
+        const removedAudioTracks = Array.from(
+          new Map(
+            allPreviousAudioTracks
+              .filter((track) => !allNextAudioIds.has(track.id))
+              .map((track) => [track.id, track])
+          ).values()
+        );
+
         prev.mediaLibrary
           .filter((clip) => clipIds.includes(clip.id))
           .forEach((clip) => {
@@ -348,15 +370,13 @@ export function useProject() {
             void studioStorage.deleteMediaBlob(clip.id);
           });
 
-        prev.audioTracks
-          .filter((track) => !nextAudioIds.has(track.id))
-          .forEach((track) => {
-            const handle = liveAudioRef.current.get(track.id);
-            const url = handle?.objectUrl || track.objectUrl;
-            if (url && !keptUrls.has(url)) urlRegistry.release(url);
-            liveAudioRef.current.delete(track.id);
-            void studioStorage.deleteMediaBlob(track.id);
-          });
+        removedAudioTracks.forEach((track) => {
+          const handle = liveAudioRef.current.get(track.id);
+          const url = handle?.objectUrl || track.objectUrl;
+          if (url && !keptUrls.has(url)) urlRegistry.release(url);
+          liveAudioRef.current.delete(track.id);
+          void studioStorage.deleteMediaBlob(track.id);
+        });
 
         return next;
       });
