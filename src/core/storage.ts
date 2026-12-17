@@ -96,7 +96,10 @@ function writeTransaction(
 }
 
 function hasExternalMediaAssets(project: ProjectState): boolean {
-  return project.mediaLibrary.some((clip) => !clip.isSample);
+  const hasLibraryAssets = project.mediaLibrary.some((clip) => !clip.isSample);
+  const hasTimelineAudio = project.audioTracks.length > 0 ||
+    project.sequences.some((sequence) => sequence.audioTracks.length > 0);
+  return hasLibraryAssets || hasTimelineAudio;
 }
 
 function saveLocalDraftFallback(project: ProjectState): void {
