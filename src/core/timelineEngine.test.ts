@@ -26,7 +26,10 @@ import {
   syncMediaUsage,
   wrapSubtitleLines
 } from './timelineEngine';
-import { getRenderFrameIntervalMs } from './videoExporter';
+import {
+  createCanvasCaptureStream,
+  getRenderFrameIntervalMs
+} from './videoExporter';
 import {
   DriveApiError,
   listDriveMediaFiles,
@@ -459,6 +462,95 @@ test('video export preserves the selected 24, 30 and 60 FPS frame cadence', () =
   assert.equal(getRenderFrameIntervalMs(30), 1000 / 30);
   assert.equal(getRenderFrameIntervalMs(60), 1000 / 60);
   assert.ok(getRenderFrameIntervalMs(60) < getRenderFrameIntervalMs(30));
+});
+
+test('video exporter falls back to timed canvas capture when requestFrame is unavailable', () => {
+  const captureRates: number[] = [];
+  let manualTrackStops = 0;
+  let automaticTrackStops = 0;
+
+  const manualTrack = {
+    stop: () => { manualTrackStops += 1; }
+  } as unknown as MediaStreamTrack;
+  const automaticTrack = {
+    stop: () => { automaticTrackStops += 1; }
+  } as unknown as MediaStreamTrack;
+
+  const manualStream = {
+    getVideoTracks: () => [manualTrack],
+    getTracks: () => [manualTrack]
+  } as unknown as MediaStream;
+  const automaticStream = {
+    getVideoTracks: () => [automaticTrack],
+    getTracks: () => [automaticTrack]
+  } as unknown as MediaStream;
+
+  const canvas = {
+    captureStream: (fps?: number) => {
+      captureRates.push(fps ?? -1);
+      return captureRates.length === 1 ? manualStream : automaticStream;
+    }
+  } as unknown as HTMLCanvasElement;
+
+  const result = createCanvasCaptureStream(canvas, 30);
+
+  assert.deepEqual(captureRates, [0, 30]);
+  assert.equal(manualTrackStops, 1);
+  assert.equal(automaticTrackStops, 0);
+  assert.equal(result.stream, automaticStream);
+  assert.equal(result.videoTrack, automaticTrack);
+  assert.equal(result.manualFrameCapture, false);
+});
+
+test('video exporter keeps zero-rate capture when requestFrame is supported', () => {
+  const captureRates: number[] = [];
+  const videoTrack = {
+    requestFrame: () => {},
+    stop: () => {}
+  } as unknown as MediaStreamTrack;
+  const manualStream = {
+    getVideoTracks: () => [videoTrack],
+    getTracks: () => [videoTrack]
+  } as unknown as MediaStream;
+
+  const canvas = {
+    captureStream: (fps?: number) => {
+      captureRates.push(fps ?? -1);
+      return manualStream;
+    }
+  } as unknown as HTMLCanvasElement;
+
+  const result = createCanvasCaptureStream(canvas, 60);
+
+  assert.deepEqual(captureRates, [0]);
+  assert.equal(result.stream, manualStream);
+  assert.equal(result.videoTrack, videoTrack);
+  assert.equal(result.manualFrameCapture, true);
+});
+
+test('video exporter uses automatic capture when captureStream(0) is rejected', () => {
+  const captureRates: number[] = [];
+  const videoTrack = {
+    stop: () => {}
+  } as unknown as MediaStreamTrack;
+  const automaticStream = {
+    getVideoTracks: () => [videoTrack],
+    getTracks: () => [videoTrack]
+  } as unknown as MediaStream;
+
+  const canvas = {
+    captureStream: (fps?: number) => {
+      captureRates.push(fps ?? -1);
+      if (fps === 0) throw new Error('manual canvas capture is unsupported');
+      return automaticStream;
+    }
+  } as unknown as HTMLCanvasElement;
+
+  const result = createCanvasCaptureStream(canvas, 24);
+
+  assert.deepEqual(captureRates, [0, 24]);
+  assert.equal(result.stream, automaticStream);
+  assert.equal(result.manualFrameCapture, false);
 });
 
 test('Google Drive media worker limits parallel downloads and preserves result order', async () => {
