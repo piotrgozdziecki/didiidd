@@ -164,7 +164,7 @@ export function StudioLayout({
       : 'Zapisano lokalnie';
 
   return (
-    <div className="studio-shell h-[100dvh] w-full flex overflow-hidden bg-[#090A0C] text-[#f4f5f7]">
+    <div className="studio-shell h-[100dvh] w-full flex overflow-hidden text-[#edf5f4]">
       {/* Mobile Tools Drawer */}
       {isMobileDrawerOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex animate-fade-in">
@@ -181,7 +181,7 @@ export function StudioLayout({
             <div className="space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
                 <div className="flex items-center gap-2">
-                  <div className="w-7 h-7 rounded-lg bg-[#D5D8DE] text-[#08090B] flex items-center justify-center shrink-0">
+                  <div className="w-7 h-7 rounded-lg bg-teal-300 text-[#071311] flex items-center justify-center shrink-0">
                     <Scissors className="w-4 h-4 stroke-[2.4]" />
                   </div>
                   <span className="font-display font-bold text-base tracking-tight text-white">
@@ -252,7 +252,7 @@ export function StudioLayout({
             className="flex items-center gap-2.5 min-w-0 cursor-pointer"
             title="Przejdź do montażu"
           >
-            <div className="w-7 h-7 rounded-lg bg-[#D5D8DE] text-[#08090B] flex items-center justify-center shrink-0">
+            <div className="w-7 h-7 rounded-lg bg-teal-300 text-[#071311] flex items-center justify-center shrink-0">
               <Scissors className="w-4 h-4 stroke-[2.4]" />
             </div>
             {!isSidebarCollapsed && (
@@ -297,12 +297,12 @@ export function StudioLayout({
                       isSidebarCollapsed ? 'justify-center px-0' : 'justify-start gap-2.5 px-3'
                     } h-10 rounded-xl text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
                       isActive
-                        ? 'bg-[#D5D8DE] text-[#08090B] font-semibold'
+                        ? 'bg-teal-300 text-[#071311] font-semibold'
                         : 'text-zinc-300 hover:text-white hover:bg-white/[0.05]'
                     }`}
                   >
                     <Icon
-                      className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#08090B]' : 'text-zinc-400'}`}
+                      className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#071311]' : 'text-zinc-400'}`}
                     />
                     {!isSidebarCollapsed && <span className="truncate">{item.label}</span>}
                   </button>
@@ -429,7 +429,7 @@ export function StudioLayout({
               onClick={onOpenDrive}
               aria-label="Otwórz Dysk Google"
               title="Dysk Google"
-              className="hidden sm:flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-[#202328] text-[#F2F3F5] transition-colors hover:bg-[#2A2D32] hover:text-white"
+              className="hidden sm:flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-[#202328] text-teal-200 transition-colors hover:bg-[#2A2D32] hover:text-white"
             >
               <Cloud className="h-4 w-4" />
             </button>
@@ -439,7 +439,7 @@ export function StudioLayout({
               aria-label={appInstalled ? 'Aplikacja zainstalowana' : 'Zainstaluj Kapi-Studio'}
               title={appInstalled ? 'Aplikacja zainstalowana' : 'Zainstaluj Kapi-Studio'}
               disabled={appInstalled}
-              className="hidden sm:flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-[#202328] text-[#F2F3F5] transition-colors hover:bg-[#2A2D32] hover:text-white disabled:text-[#F2F3F5]"
+              className="hidden sm:flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-[#202328] text-teal-200 transition-colors hover:bg-[#2A2D32] hover:text-white disabled:text-teal-200"
             >
               {appInstalled ? <Check className="h-4 w-4" /> : <Smartphone className="h-4 w-4" />}
             </button>
@@ -448,7 +448,7 @@ export function StudioLayout({
               onClick={onSaveNow}
               aria-label={saveLabel}
               title={saveLabel}
-              className="w-8 h-8 flex items-center justify-center rounded-lg bg-[#202328] border border-white/[0.08] text-[#F2F3F5] hover:text-white hover:bg-[#2A2D32] cursor-pointer transition-colors"
+              className="w-8 h-8 flex items-center justify-center rounded-lg bg-[#202328] border border-white/[0.08] text-teal-200 hover:text-white hover:bg-[#2A2D32] cursor-pointer transition-colors"
             >
               <Save className="w-4 h-4" />
             </button>
@@ -457,7 +457,7 @@ export function StudioLayout({
               <button
                 type="button"
                 onClick={() => onTabChange('export')}
-                className="hidden md:flex items-center gap-1.5 px-3.5 h-8 rounded-lg bg-[#D5D8DE] hover:bg-[#F2F3F5] text-[#08090B] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="hidden md:flex items-center gap-1.5 px-3.5 h-8 rounded-lg bg-teal-300 hover:bg-teal-200 text-[#071311] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Download className="w-3.5 h-3.5 stroke-[2.4]" />
                 <span>Eksportuj</span>
@@ -532,7 +532,7 @@ export function StudioLayout({
                 <p className="mt-1">Użyj ikony instalacji w pasku adresu lub wybierz instalację z menu przeglądarki.</p>
               </div>
             </div>
-            <button type="button" onClick={() => setInstallHelpOpen(false)} className="h-10 w-full rounded-lg bg-[#D5D8DE] text-xs font-bold text-[#08090B] hover:bg-[#F2F3F5]">Gotowe</button>
+            <button type="button" onClick={() => setInstallHelpOpen(false)} className="h-10 w-full rounded-lg bg-teal-300 text-xs font-bold text-[#071311] hover:bg-teal-200">Gotowe</button>
           </div>
         </div>
       )}

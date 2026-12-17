@@ -8,19 +8,20 @@
 
 @layer base {
   :root {
-    --bg-canvas: #090A0C;
-    --bg-surface: #15171B;
-    --bg-elevated: #202328;
-    --bg-hover: #2A2D32;
-    --accent-soft: rgba(213, 216, 222, 0.12);
-    --accent-ai: #D0D3DA;
+    --bg-canvas: #0b1014;
+    --bg-surface: #121a20;
+    --bg-elevated: #1a252c;
+    --bg-hover: #24333a;
+    --accent-soft: rgba(45, 212, 191, 0.14);
+    --accent-ai: #5eead4;
+    --accent-warm: #f3b85b;
     --border-hairline: rgba(255, 255, 255, 0.08);
-    --border-strong: rgba(255, 255, 255, 0.16);
-    --text-primary: #f4f5f7;
-    --text-secondary: #9ca3af;
-    --text-muted: #6b7280;
-    --accent: #D5D8DE;
-    --accent-bright: #F2F3F5;
+    --border-strong: rgba(148, 190, 195, 0.22);
+    --text-primary: #edf5f4;
+    --text-secondary: #a4b7b9;
+    --text-muted: #718589;
+    --accent: #2dd4bf;
+    --accent-bright: #5eead4;
     color-scheme: dark;
   }
 
@@ -96,8 +97,8 @@
 }
 
 ::selection {
-  background-color: #D5D8DE;
-  color: #08090B;
+  background-color: var(--accent);
+  color: #071311;
 }
 
 @media (max-width: 767px) {
@@ -211,13 +212,24 @@
 
 
 /* Kapi-Studio responsive editor polish */
- .studio-shell {
-  background: var(--bg-canvas);
+.studio-shell {
+  background:
+    radial-gradient(ellipse at 18% -12%, rgba(20, 184, 166, 0.09), transparent 42%),
+    radial-gradient(ellipse at 88% 0%, rgba(243, 184, 91, 0.055), transparent 30%),
+    var(--bg-canvas);
   color: var(--text-primary);
   min-width: 320px;
   min-height: 100svh;
   min-height: 100dvh;
   isolation: isolate;
+}
+
+.studio-shell :where(input, select, textarea) {
+  border-color: var(--border-strong);
+}
+
+.studio-shell :where(button, [role='button']) {
+  transition-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
 .studio-shell main,

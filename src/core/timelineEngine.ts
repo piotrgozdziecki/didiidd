@@ -127,6 +127,26 @@ export function getTotalTimelineDuration(items: TimelineItem[]): number {
   return items.reduce((max, item) => Math.max(max, item.timelineStart + item.duration), 0);
 }
 
+/** Finds the active item in a timeline sorted by timelineStart. */
+export function findTimelineItemAtTime(
+  sortedItems: TimelineItem[],
+  timeSec: number
+): TimelineItem | undefined {
+  let low = 0;
+  let high = sortedItems.length;
+
+  while (low < high) {
+    const mid = low + Math.floor((high - low) / 2);
+    if (sortedItems[mid].timelineStart <= timeSec) low = mid + 1;
+    else high = mid;
+  }
+
+  const candidate = sortedItems[low - 1];
+  return candidate && timeSec < candidate.timelineStart + candidate.duration
+    ? candidate
+    : undefined;
+}
+
 /** Shared fade envelope used by both timeline preview and final audio rendering. */
 export function getAudioTrackFadeGain(track: AudioTrackItem, elapsedSeconds: number): number {
   if (!Number.isFinite(elapsedSeconds) || elapsedSeconds < 0 || elapsedSeconds > track.duration) {

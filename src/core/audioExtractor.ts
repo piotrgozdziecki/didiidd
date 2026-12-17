@@ -82,17 +82,27 @@ export function buildSubtitleLayersFromTranscription(
   return result;
 }
 
-function blobToBase64(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      const res = typeof reader.result === 'string' ? reader.result : '';
-      const comma = res.indexOf(',');
-      resolve(comma >= 0 ? res.slice(comma + 1) : res);
-    };
-    reader.onerror = () => reject(new Error('Nie udało się zakodować ścieżki dźwiękowej.'));
-    reader.readAsDataURL(blob);
-  });
+export async function blobToBase64(blob: Blob): Promise<string> {
+  const encodedChunks: string[] = [];
+  const chunkSize = 3 * 1024 * 1024;
+  const bytesPerConversion = 32 * 1024;
+
+  try {
+    for (let offset = 0; offset < blob.size; offset += chunkSize) {
+      const bytes = new Uint8Array(
+        await blob.slice(offset, Math.min(blob.size, offset + chunkSize)).arrayBuffer()
+      );
+      let binary = '';
+      for (let index = 0; index < bytes.length; index += bytesPerConversion) {
+        binary += String.fromCharCode(...bytes.subarray(index, index + bytesPerConversion));
+      }
+      encodedChunks.push(btoa(binary));
+    }
+  } catch {
+    throw new Error('Nie udało się zakodować ścieżki dźwiękowej.');
+  }
+
+  return encodedChunks.join('');
 }
 
 export interface ExtractedSpeechResult {

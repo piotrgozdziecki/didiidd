@@ -37,6 +37,7 @@ import {
   computeTimeRulerTicks,
   computeTransitionVisual,
   editAudioTrackInTimeline,
+  findTimelineItemAtTime,
   formatTimePrecise,
   formatTimeSimple,
   getAudioTrackFadeGain,
@@ -225,9 +226,7 @@ export function MontageView({
   const activeItem = useMemo(() => {
     if (sortedItems.length === 0) return undefined;
     return (
-      sortedItems.find(
-        (item) => currentTime >= item.timelineStart && currentTime < item.timelineStart + item.duration
-      ) || sortedItems[sortedItems.length - 1]
+      findTimelineItemAtTime(sortedItems, currentTime) || sortedItems[sortedItems.length - 1]
     );
   }, [sortedItems, currentTime]);
 
