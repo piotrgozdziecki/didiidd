@@ -111,157 +111,180 @@ export function StudioApp() {
         0
       );
 
-      for (let i = 0; i < list.length; i++) {
-        const file = list[i];
-        try {
-          const isAudio =
-            file.type.startsWith('audio/') || /\.(mp3|wav|m4a|ogg|aac|flac)$/i.test(file.name);
-          const isImage =
-            file.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp)$/i.test(file.name);
-          const id = `clip_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 5)}`;
-          const objectUrl = urlRegistry.create(file);
+      try {
+        for (let i = 0; i < list.length; i++) {
+          const file = list[i];
+          let objectUrl: string | undefined;
+          let savedMediaId: string | undefined;
+          let addedToProject = false;
 
-          await studioStorage.saveMediaBlob(id, file).catch(() => {});
+          try {
+            const isAudio =
+              file.type.startsWith('audio/') || /\.(mp3|wav|m4a|ogg|aac|flac)$/i.test(file.name);
+            const isImage =
+              file.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp)$/i.test(file.name);
+            const isVideo =
+              file.type.startsWith('video/') || /\.(mp4|mov|m4v|webm|mkv|avi|wmv|3gp)$/i.test(file.name);
 
-          if (isAudio) {
-            const dur = await probeAudioDuration(objectUrl);
-            newClips.push({
-              id,
-              name: file.name,
-              type: 'audio',
-              mimeType: file.type || 'audio/mp3',
-              duration: dur,
-              width: 0,
-              height: 0,
-              aspectRatio: '16:9',
-              orientation: 'landscape',
-              fps: 0,
-              size: file.size,
-              category: 'unassigned',
-              status: 'used',
-              usageCount: 1,
-              isFavorite: false,
-              tags: ['audio'],
-              thumbnailUrl: '',
-              objectUrl,
-              hasAudio: true,
-              createdAt: new Date().toISOString(),
-              file
-            });
-            newAudioTracks.push({
-              id: `au_${id}`,
-              name: file.name,
-              trackType: 'music',
-              objectUrl,
-              file,
-              duration: dur,
-              timelineStart: 0,
-              volume: 0.85,
-              fadeIn: 1.0,
-              fadeOut: 1.5,
-              muted: false
-            });
-          } else if (isImage) {
-            const meta = await probeImageMetadata(file, objectUrl);
-            newClips.push({
-              id,
-              name: file.name,
-              type: 'image',
-              mimeType: file.type || 'image/jpeg',
-              duration: meta.duration,
-              width: meta.width,
-              height: meta.height,
-              aspectRatio: meta.aspectRatio,
-              orientation: meta.orientation,
-              fps: meta.fps,
-              size: file.size,
-              category: 'unassigned',
-              status: 'used',
-              usageCount: 1,
-              isFavorite: false,
-              tags: ['zdjęcie'],
-              thumbnailUrl: meta.thumbnailUrl,
-              objectUrl,
-              hasAudio: false,
-              createdAt: new Date().toISOString(),
-              file
-            });
-            newTimelineItems.push({
-              id: `ti_${id}`,
-              clipId: id,
-              trackId: 'v1',
-              sourceStart: 0,
-              sourceEnd: meta.duration,
-              timelineStart: cursor,
-              duration: meta.duration,
-              speed: 1,
-              volume: 1,
-              muted: false,
-              fitMode: project.settings.fitMode,
-              scale: 1,
-              rotation: 0,
-              transitionIn: 'cut',
-              transitionOut: 'cut',
-              transitionDuration: 0.5
-            });
-            cursor += meta.duration;
-          } else {
-            const meta = await probeVideoMetadata(file, objectUrl);
-            newClips.push({
-              id,
-              name: file.name,
-              type: 'video',
-              mimeType: file.type || 'video/mp4',
-              duration: meta.duration,
-              width: meta.width,
-              height: meta.height,
-              aspectRatio: meta.aspectRatio,
-              orientation: meta.orientation,
-              fps: meta.fps,
-              size: file.size,
-              category: 'unassigned',
-              status: 'used',
-              usageCount: 1,
-              isFavorite: false,
-              tags: ['wideo'],
-              thumbnailUrl: meta.thumbnailUrl,
-              objectUrl,
-              hasAudio: meta.hasAudio,
-              createdAt: new Date().toISOString(),
-              file
-            });
-            newTimelineItems.push({
-              id: `ti_${id}`,
-              clipId: id,
-              trackId: 'v1',
-              sourceStart: 0,
-              sourceEnd: meta.duration,
-              timelineStart: cursor,
-              duration: meta.duration,
-              speed: 1,
-              volume: 1,
-              muted: false,
-              fitMode: project.settings.fitMode,
-              scale: 1,
-              rotation: 0,
-              transitionIn: 'cut',
-              transitionOut: 'cut',
-              transitionDuration: 0.5
-            });
-            cursor += meta.duration;
+            if (!isAudio && !isImage && !isVideo) {
+              throw new Error('Nieobsługiwany format. Wybierz plik wideo, zdjęcie lub plik audio.');
+            }
+
+            const id = `clip_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 5)}`;
+            objectUrl = urlRegistry.create(file);
+            savedMediaId = id;
+            await studioStorage.saveMediaBlob(id, file);
+
+            if (isAudio) {
+              const duration = await probeAudioDuration(objectUrl);
+              newClips.push({
+                id,
+                name: file.name,
+                type: 'audio',
+                mimeType: file.type || 'audio/webm',
+                duration,
+                width: 0,
+                height: 0,
+                aspectRatio: '16:9',
+                orientation: 'landscape',
+                fps: 0,
+                size: file.size,
+                category: 'unassigned',
+                status: 'used',
+                usageCount: 1,
+                isFavorite: false,
+                tags: ['audio'],
+                thumbnailUrl: '',
+                objectUrl,
+                hasAudio: true,
+                createdAt: new Date().toISOString(),
+                file
+              });
+              newAudioTracks.push({
+                id: `au_${id}`,
+                name: file.name,
+                trackType: 'music',
+                objectUrl,
+                file,
+                mediaClipId: id,
+                duration,
+                timelineStart: 0,
+                volume: 0.85,
+                fadeIn: 1,
+                fadeOut: 1.5,
+                muted: false
+              });
+            } else if (isImage) {
+              const meta = await probeImageMetadata(file, objectUrl);
+              newClips.push({
+                id,
+                name: file.name,
+                type: 'image',
+                mimeType: file.type || 'image/jpeg',
+                duration: meta.duration,
+                width: meta.width,
+                height: meta.height,
+                aspectRatio: meta.aspectRatio,
+                orientation: meta.orientation,
+                fps: meta.fps,
+                size: file.size,
+                category: 'unassigned',
+                status: 'used',
+                usageCount: 1,
+                isFavorite: false,
+                tags: ['zdjęcie'],
+                thumbnailUrl: meta.thumbnailUrl,
+                objectUrl,
+                hasAudio: false,
+                createdAt: new Date().toISOString(),
+                file
+              });
+              newTimelineItems.push({
+                id: `ti_${id}`,
+                clipId: id,
+                trackId: 'v1',
+                sourceStart: 0,
+                sourceEnd: meta.duration,
+                timelineStart: cursor,
+                duration: meta.duration,
+                speed: 1,
+                volume: 1,
+                muted: false,
+                fitMode: project.settings.fitMode,
+                scale: 1,
+                rotation: 0,
+                transitionIn: 'cut',
+                transitionOut: 'cut',
+                transitionDuration: 0.5
+              });
+              cursor += meta.duration;
+            } else {
+              const meta = await probeVideoMetadata(file, objectUrl);
+              newClips.push({
+                id,
+                name: file.name,
+                type: 'video',
+                mimeType: file.type || 'video/mp4',
+                duration: meta.duration,
+                width: meta.width,
+                height: meta.height,
+                aspectRatio: meta.aspectRatio,
+                orientation: meta.orientation,
+                fps: meta.fps,
+                size: file.size,
+                category: 'unassigned',
+                status: 'used',
+                usageCount: 1,
+                isFavorite: false,
+                tags: ['wideo'],
+                thumbnailUrl: meta.thumbnailUrl,
+                objectUrl,
+                hasAudio: meta.hasAudio,
+                createdAt: new Date().toISOString(),
+                file
+              });
+              newTimelineItems.push({
+                id: `ti_${id}`,
+                clipId: id,
+                trackId: 'v1',
+                sourceStart: 0,
+                sourceEnd: meta.duration,
+                timelineStart: cursor,
+                duration: meta.duration,
+                speed: 1,
+                volume: 1,
+                muted: false,
+                fitMode: project.settings.fitMode,
+                scale: 1,
+                rotation: 0,
+                transitionIn: 'cut',
+                transitionOut: 'cut',
+                transitionDuration: 0.5
+              });
+              cursor += meta.duration;
+            }
+            addedToProject = true;
+          } catch (reason) {
+            if (objectUrl) urlRegistry.release(objectUrl);
+            if (savedMediaId) void studioStorage.deleteMediaBlob(savedMediaId);
+            toast.showError(
+              reason instanceof Error
+                ? `${file.name}: ${reason.message}`
+                : `Nie udało się wczytać pliku „${file.name}”.`
+            );
           }
-        } catch {
-          toast.showError(`Nie udało się wczytać pliku „${file.name}”.`);
+
+          if (!addedToProject) continue;
         }
-      }
 
-      if (newClips.length > 0) {
-        addMediaAndTimeline(newClips, newTimelineItems, newAudioTracks);
-        toast.showSuccess(`Dodano ${newClips.length} plik(i) w pełnej długości na oś czasu.`);
-        setActiveTab('montage');
+        if (newClips.length > 0) {
+          addMediaAndTimeline(newClips, newTimelineItems, newAudioTracks);
+          toast.showSuccess(`Dodano ${newClips.length} plik(i) do projektu.`);
+          setActiveTab('montage');
+        }
+      } finally {
+        setIsImporting(false);
       }
-
-      setIsImporting(false);
     },
     [project.timelineItems, project.settings.fitMode, addMediaAndTimeline, toast]
   );
