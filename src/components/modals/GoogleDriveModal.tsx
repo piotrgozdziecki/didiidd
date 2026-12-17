@@ -282,7 +282,7 @@ export function GoogleDriveModal({
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                       <p className="text-sm font-semibold text-white">Połącz swoje konto Google</p>
-                      <p className="mt-1 text-xs text-zinc-400">Autoryzacja odbywa się w oficjalnym oknie Google.</p>
+                      <p className="mt-1 text-xs text-zinc-400">Google poprosi o dostęp do plików tworzonych przez Kapi-Studio.</p>
                     </div>
                     <button
                       type="button"
@@ -391,7 +391,7 @@ export function GoogleDriveModal({
           )}
 
           <p className="text-[11px] leading-relaxed text-zinc-500">
-            Kapi-Studio korzysta z ograniczonego zakresu Google Drive (<code>drive.file</code>). Dostęp dotyczy plików utworzonych przez tę aplikację. Token dostępu jest przechowywany tylko w pamięci bieżącej sesji i nie trafia do localStorage ani do plików projektu.
+            Kapi-Studio prosi wyłącznie o zakres <code>drive.file</code>. Token jest przechowywany w pamięci bieżącej sesji; po jego wygaśnięciu połącz konto ponownie.
           </p>
         </div>
 

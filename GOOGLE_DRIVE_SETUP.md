@@ -1,8 +1,9 @@
 # Konfiguracja logowania Google i Dysku Google
 
-Integracja Kapi-Studio używa Google Identity Services w modelu OAuth popup oraz zakresu
-`drive.file`. Aplikacja tworzy własne foldery projektów i zarządza plikami, które sama
-utworzyła. Nie otrzymuje ogólnego dostępu do całego Dysku.
+Integracja Kapi-Studio używa Google Identity Services w trybie tokenowym (popup) oraz ograniczonego zakresu
+`drive.file`. Jest to wariant dla statycznego hostingu GitHub Pages: access token jest przechowywany
+tylko w pamięci bieżącej sesji i odnawiany po ponownym kliknięciu połączenia. Aplikacja tworzy własne
+foldery i pliki projektów; nie żąda ogólnego dostępu do całego Dysku.
 
 ## 1. Włącz Google Drive API
 
@@ -19,15 +20,22 @@ utworzyła. Nie otrzymuje ogólnego dostępu do całego Dysku.
    - `https://piotrgozdziecki.github.io`
    - `http://localhost:5173` (tylko do lokalnego developmentu)
 4. W tym modelu używany jest popup token flow, dlatego nie trzeba dodawać redirect URI.
-5. Skopiuj **Client ID**. Nie twórz ani nie umieszczaj w aplikacji client secret.
+5. Skopiuj **Client ID**. Nie umieszczaj client secret w frontendzie, repozytorium ani zmiennej `VITE_...`.
 
 ## 3. Identyfikator w aplikacji
 
-Publiczny Client ID jest skonfigurowany w kodzie Kapi-Studio jako identyfikator przeglądarkowy. Jest to normalne: Client ID trafia do publicznego JavaScriptu. Nie umieszczaj w kodzie tajnego klucza klienta.
+Publiczny Client ID, który przekazałeś, jest skonfigurowany w `src/core/googleDrive.ts`. Client ID jest jawny z założenia i trafia do JavaScriptu przeglądarki. Repozytorium nie powinno zawierać client secret.
 
-Jeżeli w przyszłości zmienisz projekt OAuth, zaktualizuj `GOOGLE_OAUTH_CLIENT_ID` w `src/core/googleDrive.ts` i wykonaj ponowne wdrożenie. Alternatywnie możesz nadpisać go zmienną build-time `VITE_GOOGLE_CLIENT_ID`.
+Jeżeli zmienisz projekt OAuth, zaktualizuj `GOOGLE_OAUTH_CLIENT_ID` w `src/core/googleDrive.ts` i wykonaj ponowne wdrożenie. Możesz też nadpisać go zmienną build-time `VITE_GOOGLE_CLIENT_ID`.
 
-Przed pierwszym logowaniem sprawdź, czy w Google Cloud jest włączone Drive API, czy konto jest uprawnionym testerem (gdy ekran zgody pozostaje w trybie testowym) i czy lista **Authorized JavaScript origins** zawiera `https://piotrgozdziecki.github.io`.
+Przed pierwszym logowaniem Google Cloud musi mieć:
+- włączone **Google Drive API** w projekcie powiązanym z tym Client ID;
+- typ klienta OAuth **Web application**;
+- autoryzowany origin dokładnie `https://piotrgozdziecki.github.io` (bez ścieżki `/didiidd`);
+- konto dodane jako tester, jeżeli ekran zgody OAuth jest w trybie testowym;
+- wymagane dane ekranu zgody, w tym nazwę aplikacji i kontakt.
+
+Publiczne repozytorium nie pozwala odczytać ustawień prywatnego projektu Google Cloud, dlatego tych ustawień nie da się potwierdzić samym przeglądem kodu.
 
 Do lokalnego developmentu wpisz ten sam Client ID do lokalnego pliku `.env.local` jako:
 
@@ -42,7 +50,8 @@ Nie commituj pliku `.env.local`.
 - **Zapis:** Kapi-Studio tworzy własny folder projektu na Dysku, przesyła pliki źródłowe wideo/zdjęć/audio oraz plik manifestu projektu.
 - **Kolejny zapis:** istniejące pliki tej kopii są aktualizowane, zamiast tworzyć nową kopię przy każdym kliknięciu.
 - **Wczytywanie:** aplikacja pobiera manifest i pliki źródłowe, odtwarza lokalne uchwyty Blob i zastępuje nimi bieżący projekt w edytorze.
-- **Uprawnienia:** używany jest ograniczony zakres `drive.file`; token OAuth istnieje tylko w pamięci bieżącej sesji i nie jest zapisywany w localStorage ani w projekcie.
+- **Uprawnienia:** przed aktywacją Dysku aplikacja sprawdza, czy Google faktycznie przyznało zakres `drive.file`; token OAuth istnieje tylko w pamięci bieżącej sesji i nie jest zapisywany w localStorage ani w projekcie.
+- **Model bezpieczeństwa:** Google rekomenduje Authorization Code + PKCE z backendem dla najwyższego poziomu bezpieczeństwa. Ten statyczny wariant używa wspieranego GIS Token Model, ponieważ GitHub Pages nie uruchamia serwera do wymiany kodu ani bezpiecznego przechowywania refresh tokenów. Do przejścia na Code Model potrzebny będzie osobny backend.
 - **Offline:** edycja lokalna i projekty zapisane w przeglądarce nadal działają bez połączenia. Synchronizacja z Google Drive wymaga internetu.
 
-Pierwsze logowanie oraz dostęp do plików będą możliwe dopiero po skonfigurowaniu Client ID i ponownym wdrożeniu aplikacji.
+Po poprawnym skonfigurowaniu Google Cloud można od razu testować logowanie na opublikowanej stronie. Po pierwszym połączeniu wykonaj test zapisu małego projektu, odśwież listę, wczytaj kopię i dopiero potem używaj synchronizacji dla dużych materiałów.
