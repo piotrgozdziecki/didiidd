@@ -22,6 +22,8 @@ import {
   syncMediaUsage,
   wrapSubtitleLines
 } from './timelineEngine';
+import { getRenderFrameIntervalMs } from './videoExporter';
+import { listKapiDriveProjects } from './googleDrive';
 import { buildSubtitleLayersFromTranscription, encodeMonoPcmToWavBlob } from './audioExtractor';
 import type { MediaClip, ProjectState, TimelineItem } from '../types/project';
 
@@ -361,4 +363,49 @@ test('buildSubtitleLayersFromTranscription sorts, prevents overlaps, and preserv
   assert.equal(layers[0].color, '#2dd4bf');
   assert.ok(layers[1].timelineStart >= layers[0].timelineStart + layers[0].duration);
   assert.equal(layers[1].text, 'Żółć i gęś w Łodzi.');
+});
+
+
+test('video export preserves the selected 24, 30 and 60 FPS frame cadence', () => {
+  assert.equal(getRenderFrameIntervalMs(24), 1000 / 24);
+  assert.equal(getRenderFrameIntervalMs(30), 1000 / 30);
+  assert.equal(getRenderFrameIntervalMs(60), 1000 / 60);
+  assert.ok(getRenderFrameIntervalMs(60) < getRenderFrameIntervalMs(30));
+});
+
+test('Google Drive project listing follows every page of results', async () => {
+  const originalFetch = globalThis.fetch;
+  const requestedPages: string[] = [];
+
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const requestUrl = typeof input === 'string'
+      ? input
+      : input instanceof URL
+        ? input.toString()
+        : input.url;
+    const url = new URL(requestUrl);
+    requestedPages.push(url.searchParams.get('pageToken') || 'first');
+
+    const payload = requestedPages.length === 1
+      ? {
+          files: [{ id: 'folder-1', name: 'Kapi-Studio — Projekt 1' }],
+          nextPageToken: 'next-page'
+        }
+      : {
+          files: [{ id: 'folder-2', name: 'Kapi-Studio — Projekt 2' }]
+        };
+
+    return new Response(JSON.stringify(payload), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  }) as typeof fetch;
+
+  try {
+    const projects = await listKapiDriveProjects('test-access-token');
+    assert.deepEqual(projects.map((project) => project.id), ['folder-1', 'folder-2']);
+    assert.deepEqual(requestedPages, ['first', 'next-page']);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
