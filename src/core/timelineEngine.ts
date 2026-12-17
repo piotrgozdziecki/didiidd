@@ -270,6 +270,37 @@ export function trimTimelineItemAtEdge(
   };
 }
 
+export type AudioTrackEditMode = 'move' | 'trim';
+
+export function editAudioTrackInTimeline(
+  track: AudioTrackItem,
+  mode: AudioTrackEditMode,
+  deltaTimelineSec: number,
+  timelineDuration: number
+): Pick<AudioTrackItem, 'timelineStart' | 'duration' | 'sourceDuration'> {
+  const sourceDuration =
+    Number.isFinite(track.sourceDuration) && (track.sourceDuration || 0) > 0
+      ? Math.max(track.duration, track.sourceDuration || 0)
+      : track.duration;
+  if (mode === 'trim') {
+    const minDuration = Math.min(0.2, sourceDuration);
+    return {
+      timelineStart: track.timelineStart,
+      duration: roundTime(
+        Math.max(minDuration, Math.min(sourceDuration, track.duration + deltaTimelineSec))
+      ),
+      sourceDuration
+    };
+  }
+
+  const maxStart = Math.max(0, timelineDuration - track.duration);
+  return {
+    timelineStart: roundTime(Math.max(0, Math.min(maxStart, track.timelineStart + deltaTimelineSec))),
+    duration: track.duration,
+    sourceDuration
+  };
+}
+
 export function syncMediaUsage(
   mediaLibrary: MediaClip[],
   timelineItems: TimelineItem[]

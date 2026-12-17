@@ -7,6 +7,7 @@ import {
   computeTransitionVisual,
   DEFAULT_COLOR_ADJUSTMENTS,
   DEFAULT_PROJECT_SETTINGS,
+  editAudioTrackInTimeline,
   exportSubtitlesToSrt,
   getResolutionDimensions,
   parseSrtToTextLayers,
@@ -130,6 +131,34 @@ test('trimTimelineItemAtEdge respects speed, media bounds, and the minimum durat
     sourceStart: 0,
     sourceEnd: 0.2,
     duration: 0.2
+  });
+});
+
+test('editAudioTrackInTimeline clamps movement and preserves source duration while trimming', () => {
+  const track = {
+    id: 'audio',
+    name: 'music.wav',
+    trackType: 'music' as const,
+    objectUrl: '',
+    duration: 8,
+    sourceDuration: 12,
+    timelineStart: 1,
+    volume: 1,
+    fadeIn: 0,
+    fadeOut: 0,
+    muted: false
+  };
+
+  assert.equal(editAudioTrackInTimeline(track, 'move', 8, 10).timelineStart, 2);
+  assert.deepEqual(editAudioTrackInTimeline(track, 'trim', 8, 10), {
+    timelineStart: 1,
+    duration: 12,
+    sourceDuration: 12
+  });
+  assert.deepEqual(editAudioTrackInTimeline(track, 'trim', -20, 10), {
+    timelineStart: 1,
+    duration: 0.2,
+    sourceDuration: 12
   });
 });
 

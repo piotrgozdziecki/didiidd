@@ -91,6 +91,7 @@ export interface AudioTrackItem {
   trackType: 'music' | 'voiceover';
   objectUrl: string;
   duration: number;
+  sourceDuration?: number;
   timelineStart: number;
   volume: number;
   fadeIn: number;

@@ -36,12 +36,14 @@ import {
   computeColorFilterCss,
   computeTimeRulerTicks,
   computeTransitionVisual,
+  editAudioTrackInTimeline,
   formatTimePrecise,
   formatTimeSimple,
   getTotalTimelineDuration,
   resequenceTimelineItems,
   trimTimelineItemAtEdge,
   type TimelineTrimEdge,
+  type AudioTrackEditMode,
   wrapSubtitleLines
 } from '../../core/timelineEngine';
 import { ResourceBrowser } from './ResourceBrowser';
@@ -85,6 +87,18 @@ interface TrimPreviewState {
   updates: Pick<TimelineItem, 'sourceStart' | 'sourceEnd' | 'duration'>;
 }
 
+interface AudioDragState {
+  track: AudioTrackItem;
+  mode: AudioTrackEditMode;
+  startX: number;
+  secondsPerPixel: number;
+}
+
+interface AudioPreviewState {
+  trackId: string;
+  updates: Pick<AudioTrackItem, 'timelineStart' | 'duration' | 'sourceDuration'>;
+}
+
 export function MontageView({
   project,
   isImporting,
@@ -121,6 +135,7 @@ export function MontageView({
   const totalDuration = useMemo(() => getTotalTimelineDuration(sortedItems), [sortedItems]);
 
   const [trimPreview, setTrimPreview] = useState<TrimPreviewState | null>(null);
+  const [audioPreview, setAudioPreview] = useState<AudioPreviewState | null>(null);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(sortedItems[0]?.id || null);
   const [mobileDockTab, setMobileDockTab] = useState<MobileDockTab>('timeline');
   const [currentTime, setCurrentTime] = useState(0);
@@ -140,8 +155,10 @@ export function MontageView({
   const quickImportRef = useRef<HTMLInputElement>(null);
   const playerBoxRef = useRef<HTMLDivElement>(null);
   const videoTrackRef = useRef<HTMLDivElement>(null);
+  const audioTrackLaneRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const trimDragRef = useRef<TrimDragState | null>(null);
+  const audioDragRef = useRef<AudioDragState | null>(null);
   const audioElsRef = useRef<Map<string, HTMLAudioElement>>(new Map());
   const rafRef = useRef<number | null>(null);
   const lastTickRef = useRef<number>(0);
@@ -190,6 +207,13 @@ export function MontageView({
     [displayItems]
   );
   const displayCurrentTime = Math.min(currentTime, displayDuration);
+  const displayAudioTracks = useMemo(
+    () =>
+      project.audioTracks.map((track) =>
+        track.id === audioPreview?.trackId ? { ...track, ...audioPreview.updates } : track
+      ),
+    [project.audioTracks, audioPreview]
+  );
 
   const activeItem = useMemo(() => {
     if (sortedItems.length === 0) return undefined;
@@ -592,6 +616,77 @@ export function MontageView({
     const direction = event.key === 'ArrowRight' ? 1 : -1;
     const step = direction * (event.shiftKey ? 1 : 1 / targetFps);
     onUpdateTimelineItem(item.id, trimTimelineItemAtEdge(item, clip, edge, step));
+  };
+
+  const beginAudioEdit = (
+    event: React.PointerEvent<HTMLDivElement>,
+    track: AudioTrackItem,
+    mode: AudioTrackEditMode
+  ) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const laneWidth = audioTrackLaneRef.current?.getBoundingClientRect().width || 0;
+    if (laneWidth <= 0 || displayDuration <= 0) return;
+
+    audioDragRef.current = {
+      track,
+      mode,
+      startX: event.clientX,
+      secondsPerPixel: displayDuration / laneWidth
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const previewAudioEdit = (event: React.PointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const drag = audioDragRef.current;
+    if (!drag) return;
+    setAudioPreview({
+      trackId: drag.track.id,
+      updates: editAudioTrackInTimeline(
+        drag.track,
+        drag.mode,
+        (event.clientX - drag.startX) * drag.secondsPerPixel,
+        displayDuration
+      )
+    });
+  };
+
+  const finishAudioEdit = (
+    event: React.PointerEvent<HTMLDivElement>,
+    commit: boolean
+  ) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const drag = audioDragRef.current;
+    if (!drag) return;
+
+    const delta = (event.clientX - drag.startX) * drag.secondsPerPixel;
+    if (commit && Math.abs(delta) >= 0.01) {
+      onUpdateAudioTrack(
+        drag.track.id,
+        editAudioTrackInTimeline(drag.track, drag.mode, delta, displayDuration)
+      );
+    }
+    audioDragRef.current = null;
+    setAudioPreview(null);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  };
+
+  const nudgeAudioTrack = (
+    event: React.KeyboardEvent<HTMLDivElement>,
+    track: AudioTrackItem,
+    mode: AudioTrackEditMode
+  ) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    event.stopPropagation();
+    const direction = event.key === 'ArrowRight' ? 1 : -1;
+    const step = direction * (event.shiftKey ? 1 : 1 / targetFps);
+    onUpdateAudioTrack(track.id, editAudioTrackInTimeline(track, mode, step, displayDuration));
   };
 
   useEffect(() => {
@@ -1000,72 +1095,147 @@ export function MontageView({
         </div>
 
         {/* TRACK 2: AUDIO & VOICEOVER */}
-        <div
-          style={{ width: `${timelineZoom}%`, minWidth: `${trackMinWidthPx}px` }}
-          className="h-9 bg-[#0b0c0f] rounded-lg border border-white/[0.06] px-2 flex items-center justify-between gap-2 relative overflow-hidden"
-        >
-          <div className="flex items-center gap-2 text-[11px] text-zinc-400 shrink-0 z-10">
-            <Music className="w-3.5 h-3.5 text-emerald-400" />
-            <span className="font-medium text-zinc-300">Audio ({project.audioTracks.length})</span>
-          </div>
-
-          {project.audioTracks.length === 0 ? (
+        <section className="space-y-1" aria-label="Ścieżki audio na osi czasu">
+          <div className="h-6 flex items-center justify-between gap-2 px-1">
+            <div className="flex items-center gap-2 text-[11px] text-zinc-400">
+              <Music className="w-3.5 h-3.5 text-emerald-400" />
+              <span className="font-medium text-zinc-300">Audio ({displayAudioTracks.length})</span>
+              <span className="hidden sm:inline text-[10px] text-zinc-500">
+                Przeciągnij klip, aby przesunąć · uchwyt, aby przyciąć
+              </span>
+            </div>
             <button
               type="button"
               onClick={onOpenAudioStudio}
-              className="text-[11px] text-zinc-400 hover:text-[#2dd4bf] cursor-pointer truncate"
+              className="text-[11px] font-semibold text-[#2dd4bf] hover:text-white cursor-pointer shrink-0 whitespace-nowrap"
+            >
+              + Audio
+            </button>
+          </div>
+
+          {displayAudioTracks.length === 0 ? (
+            <button
+              type="button"
+              onClick={onOpenAudioStudio}
+              className="w-full h-8 rounded-lg border border-dashed border-white/[0.08] text-[11px] text-zinc-400 hover:text-[#2dd4bf] cursor-pointer"
             >
               Dodaj podkład muzyczny lub nagraj lektora
             </button>
           ) : (
-            <div className="flex-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-              {project.audioTracks.map((track) => (
-                <div
-                  key={track.id}
-                  className="px-2 py-0.5 rounded-md bg-emerald-950/60 border border-emerald-500/40 text-emerald-200 text-[11px] flex items-center gap-1.5 shrink-0"
-                >
-                  {track.trackType === 'voiceover' ? (
-                    <Mic className="w-3 h-3 text-amber-400 shrink-0" />
-                  ) : (
-                    <Music className="w-3 h-3 text-emerald-400 shrink-0" />
-                  )}
-                  <span className="max-w-[110px] sm:max-w-[140px] truncate">{track.name}</span>
-                  <span className="hidden sm:inline font-mono text-[10px] text-emerald-300/80 tabular-nums">
-                    {track.duration.toFixed(0)}s
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => onUpdateAudioTrack(track.id, { muted: !track.muted })}
-                    aria-label={track.muted ? `Odcisz ${track.name}` : `Wycisz ${track.name}`}
-                    className="p-0.5 hover:text-white cursor-pointer"
+            <div
+              ref={audioTrackLaneRef}
+              style={{ width: `${timelineZoom}%`, minWidth: `${trackMinWidthPx}px` }}
+              className="space-y-1"
+            >
+              {displayAudioTracks.map((track) => {
+                const sourceDuration = track.sourceDuration || track.duration;
+                const leftPct =
+                  displayDuration > 0 ? (track.timelineStart / displayDuration) * 100 : 0;
+                const widthPct =
+                  displayDuration > 0 ? (track.duration / displayDuration) * 100 : 100;
+                const maxStart = Math.max(0, displayDuration - track.duration);
+
+                return (
+                  <div
+                    key={track.id}
+                    className="h-8 relative rounded-lg border border-white/[0.06] bg-[#0b0c0f] overflow-hidden"
                   >
-                    {track.muted ? (
-                      <VolumeX className="w-3 h-3 text-rose-400" />
-                    ) : (
-                      <Volume2 className="w-3 h-3 text-emerald-300" />
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onRemoveAudioTrack(track.id)}
-                    aria-label={`Usuń ścieżkę ${track.name}`}
-                    className="p-0.5 text-rose-300 hover:text-rose-200 cursor-pointer"
-                  >
-                    <Trash2 className="w-3 h-3" />
-                  </button>
-                </div>
-              ))}
+                    <div
+                      style={{
+                        left: `${leftPct}%`,
+                        width: `max(${widthPct}%, 76px)`
+                      }}
+                      className={`absolute inset-y-0 rounded-md border ${
+                        track.trackType === 'voiceover'
+                          ? 'bg-amber-950/70 border-amber-500/40 text-amber-100'
+                          : 'bg-emerald-950/70 border-emerald-500/40 text-emerald-100'
+                      } ${track.muted ? 'opacity-50' : ''}`}
+                    >
+                      <div
+                        role="slider"
+                        tabIndex={0}
+                        aria-label={`Przesuń ścieżkę audio ${track.name}`}
+                        aria-valuemin={0}
+                        aria-valuemax={maxStart}
+                        aria-valuenow={track.timelineStart}
+                        title={`Przesuń ${track.name} (strzałki: klatka, Shift+strzałka: sekunda)`}
+                        onPointerDown={(event) => beginAudioEdit(event, track, 'move')}
+                        onPointerMove={previewAudioEdit}
+                        onPointerUp={(event) => finishAudioEdit(event, true)}
+                        onPointerCancel={(event) => finishAudioEdit(event, false)}
+                        onLostPointerCapture={(event) => {
+                          if (audioDragRef.current?.track.id === track.id) {
+                            finishAudioEdit(event, false);
+                          }
+                        }}
+                        onKeyDown={(event) => nudgeAudioTrack(event, track, 'move')}
+                        className="absolute inset-y-0 left-0 right-[42px] flex items-center gap-1.5 px-2 cursor-grab active:cursor-grabbing touch-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
+                      >
+                        {track.trackType === 'voiceover' ? (
+                          <Mic className="w-3 h-3 text-amber-300 shrink-0" />
+                        ) : (
+                          <Music className="w-3 h-3 text-emerald-300 shrink-0" />
+                        )}
+                        <span className="truncate text-[10px] font-medium">{track.name}</span>
+                        <span className="hidden sm:inline shrink-0 text-[9px] font-mono tabular-nums opacity-70">
+                          {formatTimeSimple(track.timelineStart)} · {formatTimeSimple(track.duration)}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onPointerDown={(event) => event.stopPropagation()}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onUpdateAudioTrack(track.id, { muted: !track.muted });
+                        }}
+                        aria-label={track.muted ? `Odcisz ${track.name}` : `Wycisz ${track.name}`}
+                        className="absolute right-7 top-0 h-full w-4 flex items-center justify-center hover:text-white"
+                      >
+                        {track.muted ? (
+                          <VolumeX className="w-3 h-3 text-rose-300" />
+                        ) : (
+                          <Volume2 className="w-3 h-3 text-emerald-200" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onPointerDown={(event) => event.stopPropagation()}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onRemoveAudioTrack(track.id);
+                        }}
+                        aria-label={`Usuń ścieżkę ${track.name}`}
+                        className="absolute right-3.5 top-0 h-full w-3.5 flex items-center justify-center text-rose-300 hover:text-rose-200"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                      <div
+                        role="slider"
+                        tabIndex={0}
+                        aria-label={`Przytnij koniec ścieżki audio ${track.name}`}
+                        aria-valuemin={Math.min(0.2, sourceDuration)}
+                        aria-valuemax={sourceDuration}
+                        aria-valuenow={track.duration}
+                        title="Przeciągnij, aby skrócić lub wydłużyć klip audio"
+                        onPointerDown={(event) => beginAudioEdit(event, track, 'trim')}
+                        onPointerMove={previewAudioEdit}
+                        onPointerUp={(event) => finishAudioEdit(event, true)}
+                        onPointerCancel={(event) => finishAudioEdit(event, false)}
+                        onLostPointerCapture={(event) => {
+                          if (audioDragRef.current?.track.id === track.id) {
+                            finishAudioEdit(event, false);
+                          }
+                        }}
+                        onKeyDown={(event) => nudgeAudioTrack(event, track, 'trim')}
+                        className="absolute top-0 bottom-0 right-0 z-10 w-3 cursor-ew-resize touch-none bg-transparent hover:bg-white/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
+                      />
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
-
-          <button
-            type="button"
-            onClick={onOpenAudioStudio}
-            className="text-[11px] font-semibold text-[#2dd4bf] hover:text-white cursor-pointer shrink-0 whitespace-nowrap"
-          >
-            + Audio
-          </button>
-        </div>
+        </section>
 
         {/* TRACK 3: SUBTITLES (WITH POLISH SPEECH-TO-SUBTITLES CTA) */}
         <div
