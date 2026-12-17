@@ -1,4 +1,4 @@
-import { initializeApp, getApp, getApps } from 'firebase/app';
+import { FirebaseError, initializeApp, getApp, getApps } from 'firebase/app';
 import {
   getAuth,
   GoogleAuthProvider,
@@ -59,6 +59,13 @@ export const googleSignIn = async (): Promise<{ user: User; accessToken: string 
     }
     cachedAccessToken = credential.accessToken;
     return { user: result.user, accessToken: cachedAccessToken };
+  } catch (error) {
+    if (error instanceof FirebaseError && error.code === 'auth/invalid-credential') {
+      throw new Error(
+        'Nieprawidłowa konfiguracja logowania Google w Firebase. Administrator musi sprawdzić Client ID i Client Secret dostawcy Google w Firebase Authentication.'
+      );
+    }
+    throw error;
   } finally {
     isSigningIn = false;
   }

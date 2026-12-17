@@ -8,6 +8,21 @@ To nie jest obecnie bezpośrednie logowanie Google Identity Services (GIS). W sr
 
 Konfiguracja Firebase ma authDomain: kapi-kluska.firebaseapp.com. Ta domena obsługuje wewnętrzny popup/handler OAuth. Aplikacja nie potrzebuje własnego endpointu callback pod domeną Cloud Run.
 
+## Błąd Firebase `auth/invalid-credential` / `invalid_client`
+
+Komunikat `The provided client secret is invalid` oznacza nieprawidłowy sekret OAuth zapisany w konfiguracji
+dostawcy Google w Firebase. To ustawienie serwerowe — nie należy dodawać Client Secret do kodu, pliku `.env`,
+zmiennej `VITE_...` ani repozytorium.
+
+1. W Firebase Console otwórz **Authentication → Sign-in method → Google**.
+2. Sprawdź, czy Web Client ID i Client Secret pochodzą z tego samego klienta OAuth typu **Web application**
+   w projekcie Google Cloud powiązanym z Firebase.
+3. Jeśli sekret został zmieniony lub unieważniony, wygeneruj nowy sekret dla tego klienta i zaktualizuj
+   konfigurację dostawcy Google w Firebase.
+4. W Google Cloud Console dodaj do klienta OAuth autoryzowany URI przekierowania:
+   `https://kapi-kluska.firebaseapp.com/__/auth/handler`.
+5. Zapisz konfigurację i ponów logowanie.
+
 ## 1. Włącz Google Drive API i dostawcę Google
 
 1. Otwórz Google Cloud Console i wybierz projekt powiązany z Firebase kapi-kluska.
