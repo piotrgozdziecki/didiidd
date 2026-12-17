@@ -54,3 +54,13 @@ Uruchamiaj `npm run lint` i testy po zmianach logiki lub typów. Uruchom `npm ru
 - Nie commituj `.env`, kluczy API, wygenerowanego `dist/` ani zasobów lokalnego cache.
 - Endpointy serwera używają Gemini po stronie serwera i mają walidować payload oraz obsługiwać błędy/retry. Nie przenoś logiki klucza ani tajnych żądań do Vite.
 - Nie modyfikuj `.github/workflows/static.yml` bez potrzeby i zachowaj zgodność GitHub Pages.
+
+## OAuth i Google Drive — krytyczne szczegóły
+- Aktywne widoki logowania w GoogleDriveModal.tsx i ExportView.tsx używają googleSignIn() z src/core/googleDriveAuth.ts.
+- Aktywny przepływ to Firebase Authentication GoogleAuthProvider + signInWithPopup(). Token Google Drive pochodzi z GoogleAuthProvider.credentialFromResult().
+- Konfiguracja Firebase ma authDomain: kapi-kluska.firebaseapp.com. Popup/handler OAuth obsługuje ta domena; nie twórz callbacku /auth/callback ani /__/auth/handler pod adresem Cloud Run.
+- Dodatkowe hostnames wdrożeń (*.run.app) należy dodać do Firebase Console → Authentication → Settings → Authorized domains. To nie jest ta sama lista co Authorized JavaScript origins klienta GIS.
+- Jeśli ręcznie odtwarzasz OAuth Web client dla Firebase, korzystaj z instrukcji Firebase i zachowaj handler https://kapi-kluska.firebaseapp.com/__/auth/handler. Popup Firebase nie eliminuje wewnętrznego handlera Firebase.
+- src/core/googleDrive.ts zawiera pomocniczy bezpośredni kod Google Identity Services (GIS), ale aktualne widoki nie są z nim zintegrowane. VITE_GOOGLE_CLIENT_ID nie steruje aktywnym logowaniem Firebase.
+- Aktualnie funkcja importu wyszukuje media w całym Dysku, więc aktywny Firebase provider prosi o pojedynczy zakres https://www.googleapis.com/auth/drive. Nie zastępuj go zakresem drive.file bez wdrożenia Google Picker i sprawdzenia wpływu na import istniejących plików.
+- Nie umieszczaj OAuth client secret ani GEMINI_API_KEY w frontendzie, repozytorium ani zmiennych VITE_....
