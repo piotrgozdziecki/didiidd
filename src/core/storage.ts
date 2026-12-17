@@ -101,8 +101,13 @@ function hasExternalMediaAssets(project: ProjectState): boolean {
 
 function saveLocalDraftFallback(project: ProjectState): void {
   if (hasExternalMediaAssets(project)) {
+    try {
+      localStorage.removeItem(LS_FALLBACK_KEY);
+    } catch {
+      // Ignore an unavailable legacy fallback.
+    }
     throw new Error(
-      'Nie można trwale zapisać materiałów źródłowych, ponieważ IndexedDB jest niedostępne. Nie odświeżaj strony — pobierz kopię projektu i przywróć pamięć przeglądarki.'
+      'Nie można trwale zapisać materiałów źródłowych, ponieważ IndexedDB jest niedostępne. Nie odświeżaj strony — pobierz kopię struktury projektu i przywróć pamięć przeglądarki.'
     );
   }
 
@@ -130,11 +135,19 @@ export const studioStorage = {
         (store) => store.put(project, 'main-project'),
         'Nie udało się zapisać projektu w IndexedDB.'
       );
-      // Keep a small best-effort fallback for browsers that later block IndexedDB.
-      try {
-        localStorage.setItem(LS_FALLBACK_KEY, JSON.stringify(project));
-      } catch {
-        // IndexedDB is the primary store; localStorage is only a fallback mirror.
+      // Never mirror a media project to localStorage: the JSON does not contain its binary files.
+      if (hasExternalMediaAssets(project)) {
+        try {
+          localStorage.removeItem(LS_FALLBACK_KEY);
+        } catch {
+          // IndexedDB remains the authoritative copy.
+        }
+      } else {
+        try {
+          localStorage.setItem(LS_FALLBACK_KEY, JSON.stringify(project));
+        } catch {
+          // IndexedDB is the primary store; localStorage is only a fallback mirror.
+        }
       }
     } finally {
       db.close();
