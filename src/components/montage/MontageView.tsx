@@ -877,7 +877,16 @@ export function MontageView({
             >
               <ZoomOut className="w-3.5 h-3.5" />
             </button>
-            <span className="px-1.5 text-[11px] font-mono tabular-nums text-zinc-200">
+            <button
+              type="button"
+              onClick={() => setTimelineZoom(100)}
+              aria-label="Dopasuj oś czasu do szerokości panelu"
+              title="Dopasuj do panelu"
+              className="p-1 text-zinc-400 hover:text-[#43edc4] cursor-pointer"
+            >
+              <Maximize2 className="w-3.5 h-3.5" />
+            </button>
+            <span className="px-1.5 text-[11px] font-mono tabular-nums text-zinc-200 min-w-[38px] text-center">
               {timelineZoom}%
             </span>
             <button
