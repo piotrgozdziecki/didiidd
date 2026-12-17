@@ -28,6 +28,7 @@ import {
 } from '../core/timelineEngine';
 import { createDemoProject, createEmptyProject } from '../core/demoProject';
 import { studioStorage, urlRegistry } from '../core/storage';
+import { collectProjectMediaBlobs } from '../core/projectMediaPersistence';
 
 export function useProject() {
   const [project, setProject] = useState<ProjectState>(() => createDemoProject());
@@ -666,16 +667,36 @@ export function useProject() {
   }, [commitState]);
 
   const replaceEntireProject = useCallback(
-    (next: ProjectState) => {
+    async (next: ProjectState): Promise<void> => {
       const migrated = migrateProjectToLatest(next);
-      if (!migrated) return;
-      cacheLiveRefs(migrated);
-      setProject(migrated);
-      historyRef.current = [sanitizeProjectForStorage(migrated)];
-      pointerRef.current = 0;
-      pruneHistoryAssets(historyRef.current);
-      setHistoryMeta({ canUndo: false, canRedo: false });
-      setSaveStatus('unsaved');
+      if (!migrated) {
+        throw new Error('Nie udało się odczytać struktury projektu.');
+      }
+
+      setSaveStatus('saving');
+      try {
+        const mediaEntries = await collectProjectMediaBlobs(migrated);
+        await studioStorage.saveProjectWithMedia(
+          sanitizeProjectForStorage(migrated),
+          mediaEntries
+        );
+
+        cacheLiveRefs(migrated);
+        setProject(migrated);
+        historyRef.current = [sanitizeProjectForStorage(migrated)];
+        pointerRef.current = 0;
+        pruneHistoryAssets(historyRef.current);
+        setHistoryMeta({ canUndo: false, canRedo: false });
+        setLastSavedAt(
+          new Date().toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })
+        );
+        setSaveStatus('saved');
+      } catch (reason) {
+        setSaveStatus('error');
+        throw reason instanceof Error
+          ? reason
+          : new Error('Nie udało się zapisać projektu i materiałów do pamięci lokalnej.');
+      }
     },
     [cacheLiveRefs, pruneHistoryAssets]
   );
