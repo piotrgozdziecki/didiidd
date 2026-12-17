@@ -278,7 +278,7 @@ export function StudioApp() {
                     text: tpl.introTitle,
                     subtitle: tpl.introSubtitle,
                     duration: 2.0,
-                    backgroundColor: 'rgba(11, 12, 15, 0.72)'
+                    backgroundColor: 'rgba(16, 17, 20, 0.72)'
                   }
                 : it.titleCard,
             outroCard:
@@ -288,7 +288,7 @@ export function StudioApp() {
                     text: tpl.outroTitle,
                     subtitle: 'Kapi-Studio',
                     duration: 1.8,
-                    backgroundColor: 'rgba(11, 12, 15, 0.84)'
+                    backgroundColor: 'rgba(16, 17, 20, 0.84)'
                   }
                 : it.outroCard
           }))
