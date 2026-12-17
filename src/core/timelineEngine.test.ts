@@ -26,7 +26,7 @@ import {
   wrapSubtitleLines
 } from './timelineEngine';
 import { getRenderFrameIntervalMs } from './videoExporter';
-import { listKapiDriveProjects, mapWithConcurrency } from './googleDrive';
+import { hasGoogleDriveFileScope, listKapiDriveProjects, mapWithConcurrency } from './googleDrive';
 import { buildSubtitleLayersFromTranscription, encodeMonoPcmToWavBlob } from './audioExtractor';
 import type { AudioTrackItem, MediaClip, ProjectState, TimelineItem } from '../types/project';
 
@@ -612,4 +612,18 @@ test('audio tracks retain their source link and are removed with deleted library
   assert.deepEqual(cleaned.sequences[0].audioTracks.map((track) => track.id), ['voiceover-independent']);
   assert.deepEqual(cleaned.sequences[0].timelineItems.map((item) => item.clipId), ['video1']);
   assert.equal(cleaned.timelineItems.length, 1);
+});
+
+
+test('Google Drive connection requires the explicit drive.file permission', () => {
+  assert.equal(hasGoogleDriveFileScope(undefined), false);
+  assert.equal(hasGoogleDriveFileScope('openid email profile'), false);
+  assert.equal(
+    hasGoogleDriveFileScope('openid email profile https://www.googleapis.com/auth/drive.file'),
+    true
+  );
+  assert.equal(
+    hasGoogleDriveFileScope('https://www.googleapis.com/auth/drive.readonly'),
+    false
+  );
 });
