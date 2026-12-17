@@ -123,6 +123,14 @@ export function GoogleDriveModal({
   };
 
   const handleDisconnect = () => {
+    // Revoke the current grant where the Google Identity Services runtime supports it.
+    if (accessToken) {
+      try {
+        window.google?.accounts.oauth2.revoke?.(accessToken, () => {});
+      } catch {
+        // Clearing the in-memory session still disconnects this app instance.
+      }
+    }
     // Access tokens live only in component memory and are never written to browser storage.
     setAccessToken('');
     setTokenExpiresAt(0);
