@@ -452,6 +452,19 @@ test('audio tracks retain their source link and are removed with deleted library
     fadeOut: 0,
     muted: false
   };
+  const sequenceOnlyTrack: AudioTrackItem = {
+    id: 'sequence-only-track',
+    name: audioClipOne.name,
+    trackType: 'music',
+    objectUrl: '',
+    mediaClipId: audioClipOne.id,
+    duration: 12,
+    timelineStart: 0,
+    volume: 0.8,
+    fadeIn: 0,
+    fadeOut: 0,
+    muted: false
+  };
   const independentVoiceover: AudioTrackItem = {
     id: 'voiceover-independent',
     name: 'Narration.webm',
@@ -487,7 +500,7 @@ test('audio tracks retain their source link and are removed with deleted library
       targetResolution: '1080p',
       targetFps: 30,
       timelineItems: [makeItem('video-item', 'video1', 0, 8)],
-      audioTracks: [linkedTrack, legacyTrack, independentVoiceover],
+      audioTracks: [linkedTrack, legacyTrack, sequenceOnlyTrack, independentVoiceover],
       textLayers: [],
       createdAt: '2026-12-17T00:00:00.000Z',
       updatedAt: '2026-12-17T00:00:00.000Z'
