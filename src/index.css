@@ -8,19 +8,19 @@
 
 @layer base {
   :root {
-    --bg-canvas: #0B0D12;
-    --bg-surface: #141823;
-    --bg-elevated: #1C2230;
-    --bg-hover: #283247;
-    --accent-soft: rgba(102, 133, 255, 0.14);
-    --accent-ai: #b7a0ff;
+    --bg-canvas: #090A0C;
+    --bg-surface: #15171B;
+    --bg-elevated: #202328;
+    --bg-hover: #2A2D32;
+    --accent-soft: rgba(213, 216, 222, 0.12);
+    --accent-ai: #D0D3DA;
     --border-hairline: rgba(255, 255, 255, 0.08);
     --border-strong: rgba(255, 255, 255, 0.16);
     --text-primary: #f4f5f7;
     --text-secondary: #9ca3af;
     --text-muted: #6b7280;
-    --accent: #6685FF;
-    --accent-bright: #91A8FF;
+    --accent: #D5D8DE;
+    --accent-bright: #F2F3F5;
     color-scheme: dark;
   }
 
@@ -96,8 +96,8 @@
 }
 
 ::selection {
-  background-color: #6685FF;
-  color: #070B16;
+  background-color: #D5D8DE;
+  color: #08090B;
 }
 
 @media (max-width: 767px) {
@@ -160,7 +160,7 @@
 
 .custom-scrollbar::-webkit-scrollbar-thumb:hover,
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(102, 133, 255, 0.55);
+  background: rgba(255, 255, 255, 0.35);
 }
 
 @keyframes fadeSlideIn {
@@ -204,13 +204,13 @@
 
 @media (max-width: 1023px) {
   .mobile-workspace-dock {
-    max-height: min(42dvh, 360px);
+    max-height: min(46dvh, 440px);
   }
 }
 
 @media (max-width: 1023px) and (orientation: landscape) {
   .mobile-workspace-dock {
-    max-height: min(34dvh, 220px);
+    max-height: min(38dvh, 260px);
   }
 }
 
@@ -225,7 +225,7 @@
     padding-bottom: max(42px, env(safe-area-inset-bottom));
   }
   .mobile-workspace-dock {
-    max-height: 30dvh;
+    max-height: 34dvh;
   }
 }
 
