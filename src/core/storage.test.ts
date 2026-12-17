@@ -103,6 +103,50 @@ test('project draft refuses an incomplete fallback when source media exists', as
   });
 });
 
+test('first visit with unavailable IndexedDB and no fallback starts without a saved draft', async () => {
+  await withStorageMocks(async () => {
+    assert.equal(await studioStorage.loadProjectDraft(), null);
+  });
+});
+
+test('project restore surfaces IndexedDB open failures instead of treating them as a first visit', async () => {
+  const oldIndexedDB = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
+  const oldLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const request: {
+    result?: IDBDatabase;
+    onupgradeneeded?: (() => void) | null;
+    onsuccess?: (() => void) | null;
+    onerror?: (() => void) | null;
+  } = {};
+
+  Object.defineProperty(globalThis, 'indexedDB', {
+    configurable: true,
+    value: {
+      open: () => {
+        queueMicrotask(() => request.onerror?.());
+        return request;
+      }
+    }
+  });
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: { getItem: () => null }
+  });
+
+  try {
+    await assert.rejects(
+      studioStorage.loadProjectDraft(),
+      /Nie udało się odczytać lokalnego projektu/
+    );
+  } finally {
+    if (oldIndexedDB) Object.defineProperty(globalThis, 'indexedDB', oldIndexedDB);
+    else Reflect.deleteProperty(globalThis, 'indexedDB');
+
+    if (oldLocalStorage) Object.defineProperty(globalThis, 'localStorage', oldLocalStorage);
+    else Reflect.deleteProperty(globalThis, 'localStorage');
+  }
+});
+
 test('media blob persistence fails explicitly when IndexedDB is unavailable', async () => {
   await withStorageMocks(async () => {
     await assert.rejects(
