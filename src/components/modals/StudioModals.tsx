@@ -1,8 +1,7 @@
 import React, { useState, useRef } from 'react';
 import {
   X,
-  Wand2,
-  Type,
+  Sparkles,
   Mic,
   Square,
   Music,
@@ -10,28 +9,24 @@ import {
   Plus,
   Trash2,
   Download,
-  Zap,
   Bookmark,
-  Check
+  Check,
+  Loader2,
+  AlertCircle
 } from 'lucide-react';
 import type {
   AudioTrackItem,
-  ColorGradePreset,
   ProjectState,
   ProjectTemplate,
   SubtitleStyle,
-  TextLayer,
-  TimelineItem,
-  TransitionType
+  TextLayer
 } from '../../types/project';
 import {
-  alignTimelineToBpm,
   COLOR_GRADE_PRESETS,
   exportSubtitlesToSrt,
   formatTimeSimple,
   getTotalTimelineDuration,
   parseSrtToTextLayers,
-  resequenceTimelineItems,
   slugifyFileName
 } from '../../core/timelineEngine';
 import {
@@ -39,6 +34,10 @@ import {
   probeAudioDuration,
   synthesizeStudioTrackWav
 } from '../../core/mediaProber';
+import {
+  buildSubtitleLayersFromTranscription,
+  extractTimelineSpeechAudio
+} from '../../core/audioExtractor';
 import { PROJECT_TEMPLATES } from '../../core/demoProject';
 import { studioStorage, urlRegistry } from '../../core/storage';
 import { useStudioToast } from '../common/ToastContext';
@@ -67,7 +66,7 @@ function ModalFrame({
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className="fixed inset-0 z-[75] bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-fade-in"
+      className="fixed inset-0 z-[75] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
       onClick={onClose}
     >
       <div
@@ -94,225 +93,7 @@ function ModalFrame({
   );
 }
 
-/* 1. AUTO-MONTAŻ MODAL */
-export function AutoMontageModal({
-  isOpen,
-  onClose,
-  project,
-  onApply
-}: {
-  isOpen: boolean;
-  onClose: () => void;
-  project: ProjectState;
-  onApply: (updater: (prev: ProjectState) => ProjectState) => void;
-}) {
-  const toast = useStudioToast();
-  const [pacing, setPacing] = useState<'calm' | 'cinematic' | 'fast'>('cinematic');
-  const [transition, setTransition] = useState<TransitionType>('dissolve');
-  const [colorPreset, setColorPreset] = useState<ColorGradePreset>('cinematic_warm');
-  const [includeIntro, setIncludeIntro] = useState(true);
-  const [includeOutro, setIncludeOutro] = useState(true);
-  const [introTitle, setIntroTitle] = useState(project.name.toUpperCase());
-
-  if (!isOpen) return null;
-
-  const visualClips = project.mediaLibrary.filter((c) => c.type !== 'audio');
-
-  const handleRun = () => {
-    if (visualClips.length === 0) {
-      toast.showWarning('Dodaj najpierw filmy lub zdjęcia do biblioteki mediów.');
-      return;
-    }
-
-    const sortedClips = [...visualClips].sort((a, b) => {
-      const ta = new Date(a.capturedAt || a.createdAt).getTime();
-      const tb = new Date(b.capturedAt || b.createdAt).getTime();
-      if (ta !== tb) return ta - tb;
-      return a.name.localeCompare(b.name, 'pl', { numeric: true });
-    });
-
-    const targetDur = pacing === 'fast' ? 2.4 : pacing === 'calm' ? 5.5 : 4.0;
-    const presetDef = COLOR_GRADE_PRESETS[colorPreset];
-
-    const generated: TimelineItem[] = sortedClips.map((clip, idx) => {
-      const dur =
-        clip.type === 'video' ? Math.min(clip.duration, targetDur) : targetDur;
-      const isFirst = idx === 0;
-      const isLast = idx === sortedClips.length - 1;
-
-      return {
-        id: `auto_${Date.now()}_${idx}`,
-        clipId: clip.id,
-        trackId: 'v1',
-        sourceStart: 0,
-        sourceEnd: dur,
-        timelineStart: 0,
-        duration: dur,
-        speed: 1,
-        volume: 1,
-        muted: false,
-        fitMode: project.settings.fitMode,
-        scale: 1,
-        rotation: 0,
-        transitionIn: isFirst ? 'fade' : transition,
-        transitionOut: isLast ? 'dip_black' : 'cut',
-        transitionDuration: pacing === 'fast' ? 0.35 : 0.65,
-        titleCard:
-          isFirst && includeIntro
-            ? {
-                enabled: true,
-                text: introTitle.trim() || project.name.toUpperCase(),
-                subtitle: 'Zmontowano w Kapi-Studio',
-                duration: Math.min(2.2, dur * 0.6),
-                backgroundColor: 'rgba(11, 12, 15, 0.72)'
-              }
-            : undefined,
-        outroCard:
-          isLast && includeOutro
-            ? {
-                enabled: true,
-                text: 'KONIEC FILMU',
-                subtitle: 'Dziękujemy za oglądanie',
-                duration: Math.min(2.0, dur * 0.55),
-                backgroundColor: 'rgba(11, 12, 15, 0.84)'
-              }
-            : undefined
-      };
-    });
-
-    onApply((prev) => ({
-      ...prev,
-      timelineItems: resequenceTimelineItems(generated),
-      settings: {
-        ...prev.settings,
-        colorPreset,
-        colorGrade: { ...presetDef.adjustments }
-      }
-    }));
-
-    toast.showSuccess(`Ułożono automatyczny montaż z ${generated.length} ujęć.`);
-    onClose();
-  };
-
-  return (
-    <ModalFrame
-      title="Auto-Montaż"
-      subtitle="Automatyczne ułożenie chronologiczne ujęć z przejściami, kartami i gradacją barwną."
-      onClose={onClose}
-    >
-      <div className="space-y-5 text-xs">
-        <div className="space-y-2">
-          <span className="font-semibold text-zinc-200 block">Tempo cięć</span>
-          <div className="grid grid-cols-3 gap-2">
-            {(
-              [
-                { id: 'calm', label: 'Spokojne (~5.5s)' },
-                { id: 'cinematic', label: 'Kinowe (~4.0s)' },
-                { id: 'fast', label: 'Dynamiczne (~2.4s)' }
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setPacing(opt.id)}
-                className={`py-2.5 px-2 rounded-xl border font-medium cursor-pointer ${
-                  pacing === opt.id
-                    ? 'bg-[#14b8a6]/15 border-[#14b8a6] text-white font-semibold'
-                    : 'bg-[#1a1d24] border-white/[0.08] text-zinc-300'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className="space-y-1.5">
-            <label htmlFor="am-trans" className="font-semibold text-zinc-200 block">
-              Styl przejść między ujęciami
-            </label>
-            <select
-              id="am-trans"
-              value={transition}
-              onChange={(e) => setTransition(e.target.value as TransitionType)}
-              className="w-full h-9 px-3 rounded-lg bg-[#0b0c0f] border border-white/10 text-white"
-            >
-              <option value="dissolve">Przenikanie</option>
-              <option value="fade">Płynne wyciemnienie</option>
-              <option value="light_leak">Refleks filmowy</option>
-              <option value="dip_black">Przejście przez czerń</option>
-              <option value="cut">Ostre cięcia (Cut)</option>
-            </select>
-          </div>
-
-          <div className="space-y-1.5">
-            <label htmlFor="am-color" className="font-semibold text-zinc-200 block">
-              Styl kolorystyczny
-            </label>
-            <select
-              id="am-color"
-              value={colorPreset}
-              onChange={(e) => setColorPreset(e.target.value as ColorGradePreset)}
-              className="w-full h-9 px-3 rounded-lg bg-[#0b0c0f] border border-white/10 text-white"
-            >
-              {(Object.keys(COLOR_GRADE_PRESETS) as ColorGradePreset[]).map((key) => (
-                <option key={key} value={key}>
-                  {COLOR_GRADE_PRESETS[key].name}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        <div className="space-y-2.5 pt-2 border-t border-white/[0.08]">
-          <label className="flex items-center gap-2.5 cursor-pointer text-zinc-200">
-            <input
-              type="checkbox"
-              checked={includeIntro}
-              onChange={(e) => setIncludeIntro(e.target.checked)}
-              className="accent-[#14b8a6] w-4 h-4"
-            />
-            <span>Dodaj planszę tytułową na początku filmu</span>
-          </label>
-          {includeIntro && (
-            <input
-              type="text"
-              value={introTitle}
-              onChange={(e) => setIntroTitle(e.target.value)}
-              placeholder="Tytuł otwarcia"
-              aria-label="Tytuł planszy otwarcia"
-              className="w-full h-9 px-3 rounded-lg bg-[#0b0c0f] border border-white/10 text-white"
-            />
-          )}
-          <label className="flex items-center gap-2.5 cursor-pointer text-zinc-200">
-            <input
-              type="checkbox"
-              checked={includeOutro}
-              onChange={(e) => setIncludeOutro(e.target.checked)}
-              className="accent-[#14b8a6] w-4 h-4"
-            />
-            <span>Dodaj napisy końcowe na ostatnim ujęciu</span>
-          </label>
-        </div>
-
-        <div className="flex items-center justify-between pt-3 border-t border-white/[0.08]">
-          <span className="text-zinc-400 font-mono">Dostępnych ujęć: {visualClips.length}</span>
-          <button
-            type="button"
-            onClick={handleRun}
-            className="px-5 py-2.5 rounded-xl bg-[#14b8a6] hover:bg-[#2dd4bf] text-[#090a0d] font-bold flex items-center gap-2 cursor-pointer"
-          >
-            <Wand2 className="w-4 h-4" />
-            <span>Zbuduj oś czasu</span>
-          </button>
-        </div>
-      </div>
-    </ModalFrame>
-  );
-}
-
-/* 2. NAPISY I SRT MODAL */
+/* 1. NAPISY PL (AI Z DŹWIĘKU + EDYTOR SRT) MODAL */
 export function SubtitlesModal({
   isOpen,
   onClose,
@@ -332,13 +113,66 @@ export function SubtitlesModal({
   const [newDuration, setNewDuration] = useState('3.0');
   const [newStyle, setNewStyle] = useState<SubtitleStyle>('cinematic');
 
+  const [isGeneratingAi, setIsGeneratingAi] = useState(false);
+  const [aiStatus, setAiStatus] = useState('');
+  const [aiError, setAiError] = useState('');
+
   React.useEffect(() => {
-    if (isOpen) setDraftLayers(project.textLayers);
+    if (isOpen) {
+      setDraftLayers(project.textLayers);
+      setAiError('');
+      setAiStatus('');
+    }
   }, [isOpen, project.textLayers]);
 
   if (!isOpen) return null;
 
   const totalDur = getTotalTimelineDuration(project.timelineItems);
+
+  const handleGenerateFromAudio = async () => {
+    setAiError('');
+    setIsGeneratingAi(true);
+    try {
+      const audioRes = await extractTimelineSpeechAudio(project, setAiStatus);
+      setAiStatus('Rozpoznawanie polskiej mowy (AI)...');
+
+      const response = await fetch('/api/transcribe-subtitles', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          audioBase64: audioRes.audioBase64,
+          mimeType: audioRes.mimeType,
+          totalDurationSec: audioRes.durationSec
+        })
+      });
+
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data?.error || 'Nie udało się rozpoznać mowy z nagrania.');
+      }
+
+      const segments = Array.isArray(data?.segments) ? data.segments : [];
+      if (segments.length === 0) {
+        toast.showWarning('Nie wykryto wyraźnej mowy w języku polskim w aktywnych materiałach.');
+        return;
+      }
+
+      const generated = buildSubtitleLayersFromTranscription(
+        segments,
+        Math.max(totalDur, audioRes.durationSec),
+        newStyle
+      );
+      setDraftLayers(generated);
+      toast.showSuccess(`Wygenerowano ${generated.length} linii napisów po polsku.`);
+    } catch (err: any) {
+      const msg = err?.message || 'Wystąpił błąd podczas generowania napisów.';
+      setAiError(msg);
+      toast.showError(msg);
+    } finally {
+      setIsGeneratingAi(false);
+      setAiStatus('');
+    }
+  };
 
   const handleAdd = () => {
     const cleaned = newText.trim();
@@ -354,10 +188,10 @@ export function SubtitlesModal({
       style: newStyle,
       timelineStart: Number(start.toFixed(2)),
       duration: Number(dur.toFixed(2)),
-      positionY: 0.86,
-      fontSize: 20,
+      positionY: 0.85,
+      fontSize: 22,
       color: newStyle === 'karaoke' ? '#2dd4bf' : '#ffffff',
-      backgroundColor: 'rgba(11, 12, 15, 0.76)'
+      backgroundColor: newStyle === 'minimal' ? 'rgba(11, 12, 15, 0.45)' : 'rgba(11, 12, 15, 0.78)'
     };
     const next = [...draftLayers, layer].sort((a, b) => a.timelineStart - b.timelineStart);
     setDraftLayers(next);
@@ -402,8 +236,8 @@ export function SubtitlesModal({
 
   return (
     <ModalFrame
-      title="Napisy i plik SRT"
-      subtitle="Dodawaj czasowane napisy na podglądzie i eksportuj je do formatu SRT."
+      title="Napisy PL (AI z dźwięku + Edytor SRT)"
+      subtitle="Rozpoznaj automatycznie polską mowę z filmów i lektora lub dodaj napisy ręcznie."
       onClose={onClose}
     >
       <div className="space-y-5 text-xs">
@@ -415,11 +249,57 @@ export function SubtitlesModal({
           className="hidden"
         />
 
-        {/* Add Subtitle Form */}
+        {/* AI Polish Speech Transcription Card */}
+        <div className="p-4 rounded-xl bg-[#14b8a6]/10 border border-[#14b8a6]/35 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <div className="flex items-center gap-1.5 text-sm font-bold text-white">
+                <Sparkles className="w-4 h-4 text-[#2dd4bf]" />
+                <span>Automatyczne napisy z dźwięku (PL)</span>
+              </div>
+              <p className="text-zinc-300 leading-relaxed">
+                Wyciąga ścieżkę mowy z ujęć wideo na osi czasu oraz nagrań lektora i tworzy
+                czasowane napisy po polsku.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              disabled={isGeneratingAi}
+              onClick={handleGenerateFromAudio}
+              className="px-4 py-2.5 min-h-[42px] rounded-xl bg-[#14b8a6] hover:bg-[#2dd4bf] text-[#090a0d] font-bold flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap disabled:opacity-60 shrink-0"
+            >
+              {isGeneratingAi ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Analizuję dźwięk...</span>
+                </>
+              ) : (
+                <>
+                  <Sparkles className="w-4 h-4" />
+                  <span>Generuj napisy z dźwięku (PL)</span>
+                </>
+              )}
+            </button>
+          </div>
+
+          {aiStatus && (
+            <p className="text-[11px] font-mono text-[#2dd4bf]">{aiStatus}</p>
+          )}
+
+          {aiError && (
+            <div className="p-2.5 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-200 flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+              <span>{aiError}</span>
+            </div>
+          )}
+        </div>
+
+        {/* Manual Add Subtitle Form */}
         <div className="p-3.5 rounded-xl bg-[#0b0c0f] border border-white/[0.08] space-y-3">
           <div className="space-y-1">
             <label htmlFor="sub-text-input" className="text-zinc-300 font-medium block">
-              Treść nowego napisu
+              Dodaj napis ręcznie
             </label>
             <input
               id="sub-text-input"
@@ -429,7 +309,7 @@ export function SubtitlesModal({
               onKeyDown={(e) => {
                 if (e.key === 'Enter') handleAdd();
               }}
-              placeholder="np. Witaj na szlaku przez Alpy..."
+              placeholder="np. Witaj na naszym kanale..."
               className="w-full h-9 px-3 rounded-lg bg-[#13151a] border border-white/10 text-white focus:border-[#14b8a6] focus:outline-none"
             />
           </div>
@@ -465,7 +345,7 @@ export function SubtitlesModal({
             </div>
             <div>
               <label htmlFor="sub-style" className="text-zinc-400 block mb-1">
-                Styl
+                Styl napisów
               </label>
               <select
                 id="sub-style"
@@ -503,7 +383,7 @@ export function SubtitlesModal({
             <button
               type="button"
               onClick={handleAdd}
-              className="px-3.5 py-1.5 rounded-lg bg-[#14b8a6] hover:bg-[#2dd4bf] text-[#090a0d] font-bold flex items-center gap-1 cursor-pointer"
+              className="px-3.5 py-1.5 rounded-lg bg-[#1a1d24] hover:bg-[#14b8a6] hover:text-[#090a0d] border border-white/10 text-white font-semibold flex items-center gap-1 cursor-pointer transition-colors"
             >
               <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
               <span>Dodaj napis</span>
@@ -515,24 +395,37 @@ export function SubtitlesModal({
         <div className="space-y-2">
           <div className="flex items-center justify-between text-zinc-400">
             <span>Lista napisów ({draftLayers.length})</span>
-            <span className="font-mono">Długość filmu: {formatTimeSimple(totalDur)}</span>
+            <div className="flex items-center gap-3">
+              {draftLayers.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setDraftLayers([])}
+                  className="text-rose-400 hover:text-rose-300 cursor-pointer"
+                >
+                  Wyczyść
+                </button>
+              )}
+              <span className="font-mono">Film: {formatTimeSimple(totalDur)}</span>
+            </div>
           </div>
 
           {draftLayers.length === 0 ? (
-            <div className="py-8 text-center text-zinc-500 rounded-xl bg-[#0b0c0f] border border-white/[0.06]">
-              Brak napisów w projekcie.
+            <div className="py-7 text-center text-zinc-500 rounded-xl bg-[#0b0c0f] border border-white/[0.06]">
+              Brak napisów w projekcie. Kliknij „Generuj napisy z dźwięku (PL)” lub dodaj własny napis.
             </div>
           ) : (
             <div className="space-y-1.5">
               {draftLayers.map((layer) => (
                 <div
                   key={layer.id}
-                  className="p-2.5 rounded-xl bg-[#1a1d24] border border-white/[0.06] flex items-center gap-2"
+                  className="p-2.5 rounded-xl bg-[#1a1d24] border border-white/[0.06] flex flex-col sm:flex-row sm:items-center gap-2"
                 >
-                  <span className="text-[11px] font-mono tabular-nums text-[#2dd4bf] shrink-0">
-                    {formatTimeSimple(layer.timelineStart)}–
-                    {formatTimeSimple(layer.timelineStart + layer.duration)}
-                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-[11px] font-mono tabular-nums text-[#2dd4bf]">
+                      {formatTimeSimple(layer.timelineStart)}–
+                      {formatTimeSimple(layer.timelineStart + layer.duration)}
+                    </span>
+                  </div>
                   <input
                     type="text"
                     value={layer.text}
@@ -542,7 +435,7 @@ export function SubtitlesModal({
                         prev.map((l) => (l.id === layer.id ? { ...l, text: e.target.value } : l))
                       )
                     }
-                    className="flex-1 bg-[#0b0c0f] border border-white/[0.08] rounded-lg px-2.5 py-1 text-white focus:border-[#14b8a6] focus:outline-none"
+                    className="flex-1 bg-[#0b0c0f] border border-white/[0.08] rounded-lg px-2.5 py-1.5 text-white focus:border-[#14b8a6] focus:outline-none"
                   />
                   <button
                     type="button"
@@ -550,7 +443,7 @@ export function SubtitlesModal({
                       setDraftLayers((prev) => prev.filter((l) => l.id !== layer.id))
                     }
                     aria-label={`Usuń napis ${layer.text}`}
-                    className="p-1.5 text-zinc-400 hover:text-rose-400 cursor-pointer"
+                    className="p-1.5 text-zinc-400 hover:text-rose-400 cursor-pointer self-end sm:self-auto"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -586,7 +479,7 @@ export function SubtitlesModal({
   );
 }
 
-/* 3. AUDIO STUDIO MODAL (Built-in Music Synth + MP3 Upload + Real Mic Voiceover) */
+/* 2. AUDIO STUDIO MODAL (Built-in Music Synth + MP3 Upload + Real Mic Voiceover) */
 export function AudioStudioModal({
   isOpen,
   onClose,
@@ -625,7 +518,7 @@ export function AudioStudioModal({
       muted: false,
       bpm: preset.bpm
     });
-    toast.showSuccess(`Dodano podkład „${preset.name}” (${preset.bpm} BPM).`);
+    toast.showSuccess(`Dodano podkład „${preset.name}”.`);
     onClose();
   };
 
@@ -703,7 +596,7 @@ export function AudioStudioModal({
 
   return (
     <ModalFrame
-      title="Dyktafon i Muzyka"
+      title="Muzyka i Dyktafon"
       subtitle="Dodaj własny podkład MP3/WAV, gotową ścieżkę studyjną lub nagraj głos lektora."
       onClose={onClose}
     >
@@ -730,7 +623,7 @@ export function AudioStudioModal({
                   <div className="min-w-0">
                     <p className="font-semibold text-white truncate">{preset.name}</p>
                     <p className="text-[11px] text-zinc-400 font-mono">
-                      {preset.genre} · {preset.bpm} BPM · {preset.durationSec}s
+                      {preset.genre} · {preset.durationSec}s
                     </p>
                   </div>
                 </div>
@@ -791,116 +684,7 @@ export function AudioStudioModal({
   );
 }
 
-/* 4. BEAT-SYNC MODAL */
-export function BeatSyncModal({
-  isOpen,
-  onClose,
-  project,
-  onApplyBeatSync
-}: {
-  isOpen: boolean;
-  onClose: () => void;
-  project: ProjectState;
-  onApplyBeatSync: (items: TimelineItem[]) => void;
-}) {
-  const toast = useStudioToast();
-  const detectedBpm = project.audioTracks.find((t) => t.bpm)?.bpm || 120;
-  const [bpm, setBpm] = useState(detectedBpm);
-  const [beatsPerCut, setBeatsPerCut] = useState(4);
-
-  if (!isOpen) return null;
-
-  const secPerCut = ((60 / bpm) * beatsPerCut).toFixed(2);
-
-  const handleApply = () => {
-    if (project.timelineItems.length === 0) {
-      toast.showWarning('Dodaj najpierw ujęcia na oś czasu.');
-      return;
-    }
-    const mediaMap = new Map(project.mediaLibrary.map((c) => [c.id, c]));
-    const synced = alignTimelineToBpm(project.timelineItems, mediaMap, bpm, beatsPerCut);
-    onApplyBeatSync(synced);
-    toast.showSuccess(`Dopasowano cięcia do rytmu ${bpm} BPM (co ${secPerCut}s).`);
-    onClose();
-  };
-
-  return (
-    <ModalFrame
-      title="Beat-Sync (Dopasowanie do rytmu)"
-      subtitle="Wyrównaj długości wszystkich ujęć na osi czasu do siatki muzycznej BPM."
-      onClose={onClose}
-    >
-      <div className="space-y-5 text-xs">
-        <div className="space-y-2">
-          <div className="flex justify-between">
-            <label htmlFor="bpm-range" className="font-semibold text-zinc-200">
-              Tempo utworu (BPM)
-            </label>
-            <span className="font-mono font-bold text-[#2dd4bf]">{bpm} BPM</span>
-          </div>
-          <input
-            id="bpm-range"
-            type="range"
-            min={70}
-            max={170}
-            value={bpm}
-            onChange={(e) => setBpm(parseInt(e.target.value, 10))}
-            className="w-full accent-[#14b8a6] cursor-pointer"
-          />
-        </div>
-
-        <div className="space-y-2">
-          <span className="font-semibold text-zinc-200 block">Częstotliwość cięcia</span>
-          <div className="grid grid-cols-3 gap-2">
-            {[
-              { beats: 2, label: 'Co 2 bity (Szybkie)' },
-              { beats: 4, label: 'Co 4 bity (Takt)' },
-              { beats: 8, label: 'Co 8 bitów (Spokojne)' }
-            ].map((opt) => (
-              <button
-                key={opt.beats}
-                type="button"
-                onClick={() => setBeatsPerCut(opt.beats)}
-                className={`py-2.5 px-2 rounded-xl border font-medium cursor-pointer ${
-                  beatsPerCut === opt.beats
-                    ? 'bg-[#14b8a6]/15 border-[#14b8a6] text-white font-semibold'
-                    : 'bg-[#1a1d24] border-white/[0.08] text-zinc-300'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="p-3 rounded-xl bg-[#0b0c0f] border border-white/[0.08] flex items-center justify-between">
-          <span className="text-zinc-400">Docelowy czas jednego ujęcia</span>
-          <span className="font-mono font-bold text-white">{secPerCut} s</span>
-        </div>
-
-        <div className="flex justify-end gap-2 pt-2 border-t border-white/[0.08]">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 rounded-lg bg-[#1a1d24] text-zinc-300 cursor-pointer"
-          >
-            Anuluj
-          </button>
-          <button
-            type="button"
-            onClick={handleApply}
-            className="px-5 py-2 rounded-lg bg-[#14b8a6] hover:bg-[#2dd4bf] text-[#090a0d] font-bold flex items-center gap-1.5 cursor-pointer"
-          >
-            <Zap className="w-4 h-4" />
-            <span>Wyrównaj do rytmu</span>
-          </button>
-        </div>
-      </div>
-    </ModalFrame>
-  );
-}
-
-/* 5. TEMPLATES MODAL */
+/* 3. TEMPLATES MODAL */
 export function TemplatesModal({
   isOpen,
   onClose,
@@ -915,7 +699,7 @@ export function TemplatesModal({
   return (
     <ModalFrame
       title="Szablony projektów"
-      subtitle="Zastosuj gotowy zestaw proporcji, klatkażu, przejść i kolorystyki jednym kliknięciem."
+      subtitle="Zastosuj gotowy styl proporcji, klatkażu, przejść i kolorystyki jednym kliknięciem."
       onClose={onClose}
     >
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">

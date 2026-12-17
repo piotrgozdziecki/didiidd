@@ -3,7 +3,8 @@ import {
   computeColorFilterCss,
   computeTransitionVisual,
   getResolutionDimensions,
-  getTotalTimelineDuration
+  getTotalTimelineDuration,
+  wrapSubtitleLines
 } from './timelineEngine';
 
 export interface RenderExportOptions {
@@ -43,7 +44,7 @@ function loadVideo(src: string): Promise<HTMLVideoElement | null> {
     video.muted = true;
     video.playsInline = true;
     video.preload = 'auto';
-    const timeout = setTimeout(() => resolve(null), 5000);
+    const timeout = setTimeout(() => resolve(video.readyState >= 1 ? video : null), 9000);
     video.onloadeddata = () => {
       clearTimeout(timeout);
       resolve(video);
@@ -53,6 +54,31 @@ function loadVideo(src: string): Promise<HTMLVideoElement | null> {
       resolve(null);
     };
     video.src = src;
+  });
+}
+
+async function seekVideo(video: HTMLVideoElement, targetSec: number, timeoutMs = 600): Promise<void> {
+  if (!Number.isFinite(targetSec)) return;
+  const clamped = Math.max(
+    0,
+    Number.isFinite(video.duration) && video.duration > 0 ? Math.min(video.duration - 0.02, targetSec) : targetSec
+  );
+  if (Math.abs(video.currentTime - clamped) <= 0.04) return;
+  await new Promise<void>((res) => {
+    let doneFlag = false;
+    const done = () => {
+      if (doneFlag) return;
+      doneFlag = true;
+      clearTimeout(timer);
+      res();
+    };
+    const timer = setTimeout(done, timeoutMs);
+    video.addEventListener('seeked', done, { once: true });
+    try {
+      video.currentTime = clamped;
+    } catch {
+      done();
+    }
   });
 }
 
@@ -80,9 +106,9 @@ function pickSupportedMimeType(withAudio: boolean): { mimeType: string; ext: str
 }
 
 /**
- * Renders the project's timeline onto an offscreen canvas with transitions, color grading,
- * subtle Ken Burns motion on photos, title/outro cards, subtitles, letterbox bars, and
- * WebAudio mixed music/voiceover tracks (with automatic ducking) into a downloadable video file.
+ * Renders the complete timeline (video clips with native audio + images with subtle motion +
+ * transitions + color grading + multi-line Polish subtitles + music/voiceover tracks)
+ * onto a Canvas2D stream and mixes audio via WebAudio into a downloadable video file.
  */
 export async function renderProjectToVideo(
   project: ProjectState,
@@ -95,10 +121,10 @@ export async function renderProjectToVideo(
     throw new Error('Oś czasu jest pusta. Dodaj przynajmniej jedno ujęcie przed eksportem.');
   }
 
-  options.onProgress(4, 'Przygotowywanie materiałów źródłowych...');
+  options.onProgress(4, 'Ładowanie materiałów wideo i zdjęć...');
 
   const rawDims = getResolutionDimensions(options.resolution, project.settings.aspectRatio);
-  const maxDim = options.resolution === '4k' ? 1920 : options.resolution === '720p' ? 960 : 1280;
+  const maxDim = options.resolution === '4k' ? 2560 : options.resolution === '720p' ? 1280 : 1920;
   const scaleFactor = Math.min(1, maxDim / Math.max(rawDims.width, rawDims.height));
   const width = Math.max(360, Math.round((rawDims.width * scaleFactor) / 2) * 2);
   const height = Math.max(360, Math.round((rawDims.height * scaleFactor) / 2) * 2);
@@ -131,8 +157,14 @@ export async function renderProjectToVideo(
     throw new Error('Eksport został anulowany.');
   }
 
-  // Prepare mixed audio track if unmuted audio tracks exist
+  // Mix BOTH native audio from video clips on timeline AND project music/voiceover tracks
+  const activeVideoItemsWithAudio = sortedItems.filter((item) => {
+    if (item.muted) return false;
+    const clip = clipMap.get(item.clipId);
+    return Boolean(clip && clip.type === 'video' && clip.objectUrl);
+  });
   const activeAudioTracks = project.audioTracks.filter((t) => !t.muted && t.objectUrl);
+
   let audioCtx: AudioContext | null = null;
   const audioSources: AudioBufferSourceNode[] = [];
   const combinedTracks: MediaStreamTrack[] = [];
@@ -153,23 +185,78 @@ export async function renderProjectToVideo(
   videoStream.getVideoTracks().forEach((tr) => combinedTracks.push(tr));
 
   let hasMixedAudio = false;
-  if (activeAudioTracks.length > 0 && typeof AudioContext !== 'undefined') {
+  if (
+    (activeVideoItemsWithAudio.length > 0 || activeAudioTracks.length > 0) &&
+    typeof AudioContext !== 'undefined'
+  ) {
     try {
-      options.onProgress(8, 'Miksowanie ścieżek dźwiękowych...');
+      options.onProgress(8, 'Miksowanie dźwięku z filmów i ścieżek audio...');
       audioCtx = new AudioContext();
+      if (audioCtx.state === 'suspended') {
+        await audioCtx.resume().catch(() => {});
+      }
       const dest = audioCtx.createMediaStreamDestination();
       const masterGain = audioCtx.createGain();
       masterGain.gain.value = Math.max(0, Math.min(1.5, project.settings.masterVolume ?? 0.9));
       masterGain.connect(dest);
 
-      const voiceovers = activeAudioTracks.filter((t) => t.trackType === 'voiceover');
+      const decodedAudioCache = new Map<string, AudioBuffer | null>();
+      const decodeUrl = async (url: string): Promise<AudioBuffer | null> => {
+        if (decodedAudioCache.has(url)) return decodedAudioCache.get(url) || null;
+        try {
+          const resp = await fetch(url);
+          const arrBuf = await resp.arrayBuffer();
+          const audioBuf = await audioCtx!.decodeAudioData(arrBuf);
+          decodedAudioCache.set(url, audioBuf);
+          return audioBuf;
+        } catch {
+          decodedAudioCache.set(url, null);
+          return null;
+        }
+      };
+
       const baseStartTime = audioCtx.currentTime + 0.08;
 
-      for (const track of activeAudioTracks) {
+      // 1. Schedule native audio for every unmuted video clip on the timeline
+      for (const item of activeVideoItemsWithAudio) {
+        const clip = clipMap.get(item.clipId);
+        if (!clip?.objectUrl) continue;
+        const audioBuf = await decodeUrl(clip.objectUrl);
+        if (!audioBuf) continue;
+
         try {
-          const resp = await fetch(track.objectUrl);
-          const arrBuf = await resp.arrayBuffer();
-          const audioBuf = await audioCtx.decodeAudioData(arrBuf);
+          const srcNode = audioCtx.createBufferSource();
+          srcNode.buffer = audioBuf;
+          const speed = Math.max(0.25, Math.min(4, item.speed || 1));
+          srcNode.playbackRate.value = speed;
+
+          const clipGain = audioCtx.createGain();
+          clipGain.gain.value = Math.max(0, Math.min(1.5, item.volume ?? 1));
+          srcNode.connect(clipGain);
+          clipGain.connect(masterGain);
+
+          const startOffset = Math.max(0, Math.min(audioBuf.duration - 0.05, item.sourceStart));
+          const maxSpan = Math.min(
+            audioBuf.duration - startOffset,
+            item.duration * speed
+          );
+          if (maxSpan > 0.05) {
+            srcNode.start(baseStartTime + item.timelineStart, startOffset, maxSpan);
+            audioSources.push(srcNode);
+            hasMixedAudio = true;
+          }
+        } catch {
+          // Video might not have an audio stream or might fail decode
+        }
+      }
+
+      // 2. Schedule music & voiceover tracks with fade-in/out and ducking
+      const voiceovers = activeAudioTracks.filter((t) => t.trackType === 'voiceover');
+      for (const track of activeAudioTracks) {
+        const audioBuf = await decodeUrl(track.objectUrl);
+        if (!audioBuf) continue;
+
+        try {
           const srcNode = audioCtx.createBufferSource();
           srcNode.buffer = audioBuf;
 
@@ -177,15 +264,14 @@ export async function renderProjectToVideo(
           const baseVol = Math.max(0, Math.min(1.5, track.volume ?? 0.85));
           const startAt = baseStartTime + Math.max(0, track.timelineStart);
           const trackPlayDur = Math.min(
+            audioBuf.duration,
             Math.max(0.1, track.duration),
             Math.max(0.1, totalDuration - track.timelineStart)
           );
 
           if (trackPlayDur <= 0.05) continue;
-
           trackGain.gain.setValueAtTime(baseVol, startAt);
 
-          // Apply smooth fade-in and fade-out
           if (track.fadeIn > 0.05) {
             trackGain.gain.setValueAtTime(0.001, startAt);
             trackGain.gain.linearRampToValueAtTime(
@@ -199,7 +285,6 @@ export async function renderProjectToVideo(
             trackGain.gain.linearRampToValueAtTime(0.001, startAt + trackPlayDur);
           }
 
-          // Automatic music ducking during voiceovers
           if (project.settings.audioDucking && track.trackType === 'music' && voiceovers.length > 0) {
             const duckVol = baseVol * Math.max(0.2, 1 - project.settings.duckingIntensity / 120);
             for (const vo of voiceovers) {
@@ -218,7 +303,7 @@ export async function renderProjectToVideo(
           audioSources.push(srcNode);
           hasMixedAudio = true;
         } catch {
-          // Skip unreadable individual audio track without breaking export
+          // Skip unreadable individual audio track
         }
       }
 
@@ -237,9 +322,9 @@ export async function renderProjectToVideo(
   const finalStream = new MediaStream(combinedTracks);
   const { mimeType, ext } = pickSupportedMimeType(hasMixedAudio);
   const bitrateMap: Record<ExportQuality, number> = {
-    standard: 3_500_000,
-    high: 6_500_000,
-    maximum: 10_000_000
+    standard: 4_000_000,
+    high: 7_500_000,
+    maximum: 12_000_000
   };
 
   const chunks: BlobPart[] = [];
@@ -262,6 +347,21 @@ export async function renderProjectToVideo(
     };
   });
 
+  let activePlayingVideoId: string | null = null;
+  let lastPlayingClipItemId: string | null = null;
+
+  const pauseActiveVideo = () => {
+    if (activePlayingVideoId) {
+      const prevVid = videoCache.get(activePlayingVideoId);
+      if (prevVid && !prevVid.paused) {
+        try {
+          prevVid.pause();
+        } catch {}
+      }
+      activePlayingVideoId = null;
+    }
+  };
+
   const drawFrameAt = async (t: number) => {
     ctx.save();
     ctx.fillStyle = '#090a0d';
@@ -282,6 +382,8 @@ export async function renderProjectToVideo(
       let srcH = height;
 
       if (clip.type === 'image') {
+        pauseActiveVideo();
+        lastPlayingClipItemId = null;
         const img = imageCache.get(clip.id);
         if (img) {
           sourceEl = img;
@@ -291,18 +393,28 @@ export async function renderProjectToVideo(
       } else if (clip.type === 'video') {
         const vid = videoCache.get(clip.id);
         if (vid) {
-          const targetSourceTime = activeItem.sourceStart + itemOffset * (activeItem.speed || 1);
-          if (Math.abs(vid.currentTime - targetSourceTime) > 0.09 && Number.isFinite(targetSourceTime)) {
-            await new Promise<void>((res) => {
-              const done = () => res();
-              vid.addEventListener('seeked', done, { once: true });
-              try {
-                vid.currentTime = Math.min(vid.duration || targetSourceTime, targetSourceTime);
-              } catch {
-                res();
-              }
-              setTimeout(done, 100);
-            });
+          const speed = Math.max(0.25, Math.min(4, activeItem.speed || 1));
+          const targetSourceTime = activeItem.sourceStart + itemOffset * speed;
+          const switchedItem = lastPlayingClipItemId !== activeItem.id;
+
+          if (switchedItem) {
+            pauseActiveVideo();
+            lastPlayingClipItemId = activeItem.id;
+            activePlayingVideoId = clip.id;
+            await seekVideo(vid, targetSourceTime, 650);
+            vid.playbackRate = speed;
+            vid.muted = true;
+            if (vid.paused) {
+              vid.play().catch(() => {});
+            }
+          } else {
+            if (Math.abs(vid.currentTime - targetSourceTime) > 0.32) {
+              await seekVideo(vid, targetSourceTime, 350);
+            }
+            if (vid.paused) {
+              vid.playbackRate = speed;
+              vid.play().catch(() => {});
+            }
           }
           sourceEl = vid;
           srcW = vid.videoWidth || width;
@@ -371,11 +483,11 @@ export async function renderProjectToVideo(
         ctx.fillStyle = '#ffffff';
         ctx.textAlign = 'center';
         ctx.font = `700 ${Math.round(height * 0.058)}px "Plus Jakarta Sans", sans-serif`;
-        ctx.fillText(activeItem.titleCard.text, width / 2, height * 0.48);
+        ctx.fillText(activeItem.titleCard.text, width / 2, height * 0.48, width * 0.88);
         if (activeItem.titleCard.subtitle) {
           ctx.fillStyle = '#2dd4bf';
           ctx.font = `500 ${Math.round(height * 0.026)}px "DM Sans", sans-serif`;
-          ctx.fillText(activeItem.titleCard.subtitle, width / 2, height * 0.55);
+          ctx.fillText(activeItem.titleCard.subtitle, width / 2, height * 0.55, width * 0.88);
         }
       }
 
@@ -388,11 +500,11 @@ export async function renderProjectToVideo(
         ctx.fillStyle = '#ffffff';
         ctx.textAlign = 'center';
         ctx.font = `700 ${Math.round(height * 0.055)}px "Plus Jakarta Sans", sans-serif`;
-        ctx.fillText(activeItem.outroCard.text, width / 2, height * 0.48);
+        ctx.fillText(activeItem.outroCard.text, width / 2, height * 0.48, width * 0.88);
         if (activeItem.outroCard.subtitle) {
           ctx.fillStyle = '#2dd4bf';
           ctx.font = `500 ${Math.round(height * 0.025)}px "DM Sans", sans-serif`;
-          ctx.fillText(activeItem.outroCard.subtitle, width / 2, height * 0.55);
+          ctx.fillText(activeItem.outroCard.subtitle, width / 2, height * 0.55, width * 0.88);
         }
       }
     }
@@ -401,24 +513,38 @@ export async function renderProjectToVideo(
       const activeSubs = project.textLayers.filter(
         (tl) => t >= tl.timelineStart && t < tl.timelineStart + tl.duration
       );
+      const maxChars = width < height ? 26 : 42;
       for (const sub of activeSubs) {
-        const fontPx = Math.round(height * 0.032);
+        const fontPx = Math.round(Math.min(width, height) * 0.036);
+        const lineHeight = Math.round(fontPx * 1.32);
+        const lines = wrapSubtitleLines(sub.text, maxChars);
+        if (lines.length === 0) continue;
+
         ctx.font = `600 ${fontPx}px "DM Sans", sans-serif`;
         ctx.textAlign = 'center';
-        const metrics = ctx.measureText(sub.text);
-        const padX = Math.round(fontPx * 0.7);
-        const padY = Math.round(fontPx * 0.42);
-        const boxW = Math.min(width * 0.88, metrics.width + padX * 2);
-        const boxH = fontPx + padY * 2;
+        const maxLineW = Math.max(...lines.map((l) => ctx.measureText(l).width));
+        const padX = Math.round(fontPx * 0.72);
+        const padY = Math.round(fontPx * 0.45);
+        const boxW = Math.min(width * 0.9, maxLineW + padX * 2);
+        const boxH = lines.length * lineHeight + padY * 1.6;
         const cy = Math.round(height * sub.positionY);
 
-        ctx.fillStyle = sub.backgroundColor || 'rgba(11, 12, 15, 0.76)';
+        ctx.fillStyle = sub.backgroundColor || 'rgba(11, 12, 15, 0.78)';
         ctx.beginPath();
-        ctx.roundRect((width - boxW) / 2, cy - boxH / 2, boxW, boxH, 8);
+        ctx.roundRect((width - boxW) / 2, cy - boxH / 2, boxW, boxH, 10);
         ctx.fill();
 
+        if (sub.style === 'karaoke') {
+          ctx.strokeStyle = 'rgba(45, 212, 191, 0.65)';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+
         ctx.fillStyle = sub.color || '#ffffff';
-        ctx.fillText(sub.text, width / 2, cy + fontPx * 0.34, width * 0.84);
+        lines.forEach((line, idx) => {
+          const ly = cy - boxH / 2 + padY * 0.8 + fontPx + idx * lineHeight;
+          ctx.fillText(line, width / 2, ly, width * 0.86);
+        });
       }
     }
 
@@ -441,7 +567,6 @@ export async function renderProjectToVideo(
   };
 
   try {
-    // Draw frame 0 before starting MediaRecorder so first frame is crisp immediately
     await drawFrameAt(0);
     recorder.start(250);
     activeVideoTrack?.requestFrame?.();
@@ -472,13 +597,14 @@ export async function renderProjectToVideo(
       await new Promise((r) => setTimeout(r, Math.min(frameIntervalMs, (totalDuration - elapsedSec) * 1000 + 8)));
     }
 
+    pauseActiveVideo();
     await new Promise((r) => setTimeout(r, Math.max(40, frameIntervalMs)));
     options.onProgress(98, 'Finalizacja pliku wideo...');
     if (recorder.state === 'recording') {
       try {
         recorder.requestData();
       } catch {
-        // requestData is optional across implementations
+        // requestData is optional
       }
       recorder.stop();
     }
@@ -496,6 +622,7 @@ export async function renderProjectToVideo(
       height
     };
   } finally {
+    pauseActiveVideo();
     audioSources.forEach((src) => {
       try {
         src.stop();

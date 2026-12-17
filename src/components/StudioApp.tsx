@@ -1,33 +1,14 @@
 import React, { useState, useCallback, useEffect } from 'react';
-import {
-  LayoutGrid,
-  Film,
-  Scissors,
-  Download,
-  Settings,
-  Wand2,
-  Type,
-  Mic,
-  Zap,
-  Bookmark,
-  RotateCcw,
-  RotateCw,
-  Save
-} from 'lucide-react';
 import { StudioLayout, type StudioTab } from './layout/StudioLayout';
-import { ProjectOverviewView } from './project/ProjectOverviewView';
 import { MediaManager } from './media/MediaManager';
 import { MontageView } from './montage/MontageView';
 import { ExportView } from './export/ExportView';
 import { SettingsView } from './settings/SettingsView';
 import {
-  AutoMontageModal,
   AudioStudioModal,
-  BeatSyncModal,
   SubtitlesModal,
   TemplatesModal
 } from './modals/StudioModals';
-import { CommandPalette, type CommandAction } from './common/CommandPalette';
 import { useStudioToast } from './common/ToastContext';
 import { useProject } from '../hooks/useProject';
 import { probeAudioDuration, probeImageMetadata, probeVideoMetadata } from '../core/mediaProber';
@@ -72,7 +53,6 @@ export function StudioApp() {
     setTextLayers,
     createSequence,
     switchSequence,
-    duplicateSequenceAsReels,
     replaceEntireProject,
     resetProject,
     commitState
@@ -82,11 +62,8 @@ export function StudioApp() {
   const [isImporting, setIsImporting] = useState(false);
   const [exportHistory, setExportHistory] = useState<ExportHistoryItem[]>([]);
 
-  const [isCommandOpen, setIsCommandOpen] = useState(false);
-  const [isAutoMontageOpen, setIsAutoMontageOpen] = useState(false);
   const [isSubtitlesOpen, setIsSubtitlesOpen] = useState(false);
   const [isAudioStudioOpen, setIsAudioStudioOpen] = useState(false);
-  const [isBeatSyncOpen, setIsBeatSyncOpen] = useState(false);
   const [isTemplatesOpen, setIsTemplatesOpen] = useState(false);
 
   // Global keyboard shortcuts
@@ -95,10 +72,7 @@ export function StudioApp() {
       const target = e.target as HTMLElement;
       if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) return;
 
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setIsCommandOpen((p) => !p);
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
         saveNow();
         toast.showSuccess('Zapisano projekt w pamięci przeglądarki.');
@@ -117,7 +91,7 @@ export function StudioApp() {
     return () => window.removeEventListener('keydown', onKey);
   }, [canUndo, canRedo, undo, redo, saveNow, toast]);
 
-  // Universal multi-format importer (Video, Image, Audio)
+  // Universal multi-format importer (Video with full duration, Image, Audio)
   const handleImportFiles = useCallback(
     async (files: FileList | File[]) => {
       const list = Array.from(files);
@@ -279,7 +253,7 @@ export function StudioApp() {
 
       if (newClips.length > 0) {
         addMediaAndTimeline(newClips, newTimelineItems, newAudioTracks);
-        toast.showSuccess(`Dodano ${newClips.length} plik(i) do projektu.`);
+        toast.showSuccess(`Dodano ${newClips.length} plik(i) w pełnej długości na oś czasu.`);
         setActiveTab('montage');
       }
 
@@ -340,111 +314,6 @@ export function StudioApp() {
     [commitState, toast]
   );
 
-  const commands: CommandAction[] = [
-    {
-      id: 'nav-project',
-      category: 'Widoki',
-      title: 'Przegląd projektu',
-      icon: LayoutGrid,
-      action: () => setActiveTab('project')
-    },
-    {
-      id: 'nav-media',
-      category: 'Widoki',
-      title: 'Biblioteka mediów',
-      icon: Film,
-      action: () => setActiveTab('media')
-    },
-    {
-      id: 'nav-montage',
-      category: 'Widoki',
-      title: 'Montaż i oś czasu',
-      icon: Scissors,
-      action: () => setActiveTab('montage')
-    },
-    {
-      id: 'nav-export',
-      category: 'Widoki',
-      title: 'Eksport wideo',
-      icon: Download,
-      action: () => setActiveTab('export')
-    },
-    {
-      id: 'nav-settings',
-      category: 'Widoki',
-      title: 'Ustawienia projektu',
-      icon: Settings,
-      action: () => setActiveTab('settings')
-    },
-    {
-      id: 'tool-auto',
-      category: 'Narzędzia',
-      title: 'Auto-Montaż chronologiczny',
-      subtitle: 'Ułóż klipy, przejścia i kolory jednym kliknięciem',
-      icon: Wand2,
-      action: () => setIsAutoMontageOpen(true)
-    },
-    {
-      id: 'tool-subs',
-      category: 'Narzędzia',
-      title: 'Edytor napisów i SRT',
-      icon: Type,
-      action: () => setIsSubtitlesOpen(true)
-    },
-    {
-      id: 'tool-audio',
-      category: 'Narzędzia',
-      title: 'Dyktafon i Muzyka w tle',
-      icon: Mic,
-      action: () => setIsAudioStudioOpen(true)
-    },
-    {
-      id: 'tool-beat',
-      category: 'Narzędzia',
-      title: 'Beat-Sync (Dopasowanie do BPM)',
-      icon: Zap,
-      action: () => setIsBeatSyncOpen(true)
-    },
-    {
-      id: 'tool-tpl',
-      category: 'Narzędzia',
-      title: 'Galeria szablonów wideo',
-      icon: Bookmark,
-      action: () => setIsTemplatesOpen(true)
-    },
-    {
-      id: 'act-save',
-      category: 'Projekt',
-      title: 'Zapisz projekt teraz',
-      shortcut: 'Ctrl+S',
-      icon: Save,
-      action: () => {
-        saveNow();
-        toast.showSuccess('Zapisano projekt.');
-      }
-    },
-    {
-      id: 'act-undo',
-      category: 'Historia',
-      title: 'Cofnij ostatnią zmianę',
-      shortcut: 'Ctrl+Z',
-      icon: RotateCcw,
-      action: () => {
-        if (canUndo) undo();
-      }
-    },
-    {
-      id: 'act-redo',
-      category: 'Historia',
-      title: 'Ponów cofniętą zmianę',
-      shortcut: 'Ctrl+Y',
-      icon: RotateCw,
-      action: () => {
-        if (canRedo) redo();
-      }
-    }
-  ];
-
   return (
     <>
       <StudioLayout
@@ -462,25 +331,31 @@ export function StudioApp() {
         canRedo={canRedo}
         onUndo={undo}
         onRedo={redo}
-        onOpenCommandPalette={() => setIsCommandOpen(true)}
-        onOpenAutoMontage={() => setIsAutoMontageOpen(true)}
         onOpenSubtitles={() => setIsSubtitlesOpen(true)}
         onOpenAudioStudio={() => setIsAudioStudioOpen(true)}
-        onOpenBeatSync={() => setIsBeatSyncOpen(true)}
         onOpenTemplates={() => setIsTemplatesOpen(true)}
       >
-        {activeTab === 'project' && (
-          <ProjectOverviewView
+        {activeTab === 'montage' && (
+          <MontageView
             project={project}
             isImporting={isImporting}
             onImportFiles={handleImportFiles}
-            onNavigateTab={setActiveTab}
-            onOpenAutoMontage={() => setIsAutoMontageOpen(true)}
-            onOpenTemplates={() => setIsTemplatesOpen(true)}
-            onLoadDemoProject={() => {
-              resetProject('demo');
-              toast.showSuccess('Załadowano projekt demonstracyjny.');
-            }}
+            onUpdateTimelineItem={updateTimelineItem}
+            onReplaceTimelineItems={replaceTimelineItems}
+            onDeleteTimelineItem={deleteTimelineItem}
+            onDuplicateTimelineItem={duplicateTimelineItem}
+            onMoveTimelineItemOrder={moveTimelineItemOrder}
+            onSplitTimelineItem={splitTimelineItem}
+            onAddClipsToTimeline={addClipsToTimeline}
+            onUpdateAudioTrack={updateAudioTrack}
+            onRemoveAudioTrack={removeAudioTrack}
+            onSelectColorPreset={applyColorPreset}
+            onUpdateColorGrade={updateColorGrade}
+            onChangeAspectRatio={(ratio) => updateSettings({ aspectRatio: ratio })}
+            onCreateSequence={createSequence}
+            onSwitchSequence={switchSequence}
+            onOpenSubtitles={() => setIsSubtitlesOpen(true)}
+            onOpenAudioStudio={() => setIsAudioStudioOpen(true)}
           />
         )}
 
@@ -496,31 +371,6 @@ export function StudioApp() {
             }}
             onUpdateClip={updateMediaClip}
             onRemoveClips={removeMediaClips}
-            onOpenAutoMontage={() => setIsAutoMontageOpen(true)}
-          />
-        )}
-
-        {activeTab === 'montage' && (
-          <MontageView
-            project={project}
-            onUpdateTimelineItem={updateTimelineItem}
-            onReplaceTimelineItems={replaceTimelineItems}
-            onDeleteTimelineItem={deleteTimelineItem}
-            onDuplicateTimelineItem={duplicateTimelineItem}
-            onMoveTimelineItemOrder={moveTimelineItemOrder}
-            onSplitTimelineItem={splitTimelineItem}
-            onAddClipsToTimeline={addClipsToTimeline}
-            onUpdateAudioTrack={updateAudioTrack}
-            onRemoveAudioTrack={removeAudioTrack}
-            onSelectColorPreset={applyColorPreset}
-            onUpdateColorGrade={updateColorGrade}
-            onChangeAspectRatio={(ratio) => updateSettings({ aspectRatio: ratio })}
-            onCreateSequence={createSequence}
-            onSwitchSequence={switchSequence}
-            onDuplicateSequenceAsReels={duplicateSequenceAsReels}
-            onNavigateMedia={() => setActiveTab('media')}
-            onOpenSubtitles={() => setIsSubtitlesOpen(true)}
-            onOpenAudioStudio={() => setIsAudioStudioOpen(true)}
           />
         )}
 
@@ -544,19 +394,6 @@ export function StudioApp() {
         )}
       </StudioLayout>
 
-      <CommandPalette
-        isOpen={isCommandOpen}
-        onClose={() => setIsCommandOpen(false)}
-        commands={commands}
-      />
-
-      <AutoMontageModal
-        isOpen={isAutoMontageOpen}
-        onClose={() => setIsAutoMontageOpen(false)}
-        project={project}
-        onApply={commitState}
-      />
-
       <SubtitlesModal
         isOpen={isSubtitlesOpen}
         onClose={() => setIsSubtitlesOpen(false)}
@@ -568,13 +405,6 @@ export function StudioApp() {
         isOpen={isAudioStudioOpen}
         onClose={() => setIsAudioStudioOpen(false)}
         onAddAudioTrack={addAudioTrack}
-      />
-
-      <BeatSyncModal
-        isOpen={isBeatSyncOpen}
-        onClose={() => setIsBeatSyncOpen(false)}
-        project={project}
-        onApplyBeatSync={replaceTimelineItems}
       />
 
       <TemplatesModal

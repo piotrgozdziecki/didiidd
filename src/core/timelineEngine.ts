@@ -641,3 +641,21 @@ export function slugifyFileName(name: string, fallback = 'kapi_studio'): string 
   return ascii || fallback;
 }
 
+export function wrapSubtitleLines(text: string, maxCharsPerLine = 38): string[] {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
+  const lines: string[] = [];
+  let current = '';
+  for (const word of words) {
+    if (!current) {
+      current = word;
+    } else if (current.length + 1 + word.length <= maxCharsPerLine) {
+      current += ` ${word}`;
+    } else {
+      lines.push(current);
+      current = word;
+    }
+  }
+  if (current) lines.push(current);
+  return lines;
+}

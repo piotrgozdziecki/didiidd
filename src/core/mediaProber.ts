@@ -76,7 +76,7 @@ export async function probeImageMetadata(file: File, objectUrl: string): Promise
   });
 }
 
-export async function probeVideoMetadata(file: File, objectUrl: string): Promise<ProbedMediaMeta> {
+export async function probeVideoMetadata(_file: File, objectUrl: string): Promise<ProbedMediaMeta> {
   return new Promise((resolve) => {
     const video = document.createElement('video');
     video.preload = 'metadata';
@@ -87,78 +87,125 @@ export async function probeVideoMetadata(file: File, objectUrl: string): Promise
     const finish = (meta: ProbedMediaMeta) => {
       if (settled) return;
       settled = true;
+      video.onloadedmetadata = null;
+      video.ondurationchange = null;
+      video.onseeked = null;
+      video.onerror = null;
       video.src = '';
       resolve(meta);
     };
 
-    const timeout = setTimeout(() => {
+    const masterTimeout = setTimeout(() => {
+      const safeDur =
+        Number.isFinite(video.duration) && video.duration > 0
+          ? Math.round(video.duration * 100) / 100
+          : 10;
+      const w = video.videoWidth || 1920;
+      const h = video.videoHeight || 1080;
+      const { aspectRatio, orientation } = classifyDimensions(w, h);
       finish({
-        duration: 8,
-        width: 1920,
-        height: 1080,
-        aspectRatio: '16:9',
-        orientation: 'landscape',
+        duration: safeDur,
+        width: w,
+        height: h,
+        aspectRatio,
+        orientation,
         fps: 30,
         hasAudio: true,
         thumbnailUrl: ''
       });
-    }, 4500);
+    }, 15000);
 
-    video.onloadedmetadata = () => {
-      const duration = Number.isFinite(video.duration) && video.duration > 0 ? Math.round(video.duration * 10) / 10 : 8;
-      const width = video.videoWidth || 1920;
-      const height = video.videoHeight || 1080;
+    const captureThumbAndFinish = (duration: number, width: number, height: number) => {
       const { aspectRatio, orientation } = classifyDimensions(width, height);
+      const anyVideo = video as HTMLVideoElement & {
+        mozHasAudio?: boolean;
+        webkitAudioDecodedByteCount?: number;
+        audioTracks?: { length: number };
+      };
+      const hasAudio =
+        typeof anyVideo.mozHasAudio === 'boolean'
+          ? anyVideo.mozHasAudio
+          : typeof anyVideo.audioTracks?.length === 'number'
+          ? anyVideo.audioTracks.length > 0
+          : true;
 
-      const seekTarget = Math.min(0.6, duration * 0.25);
+      let thumbSettled = false;
+      const finishNow = (thumb: string) => {
+        if (thumbSettled) return;
+        thumbSettled = true;
+        clearTimeout(masterTimeout);
+        finish({
+          duration,
+          width,
+          height,
+          aspectRatio,
+          orientation,
+          fps: 30,
+          hasAudio,
+          thumbnailUrl: thumb
+        });
+      };
+
+      const thumbTimer = setTimeout(() => finishNow(''), 2200);
+      const seekTarget = Math.min(0.6, Math.max(0.05, duration * 0.15));
+
       video.onseeked = () => {
-        clearTimeout(timeout);
+        clearTimeout(thumbTimer);
         let thumbnailUrl = '';
         try {
           const canvas = document.createElement('canvas');
-          const scale = Math.min(1, 320 / Math.max(width, height));
+          const scale = Math.min(1, 360 / Math.max(width, height));
           canvas.width = Math.max(64, Math.round(width * scale));
           canvas.height = Math.max(64, Math.round(height * scale));
           const ctx = canvas.getContext('2d');
           if (ctx) {
             ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-            thumbnailUrl = canvas.toDataURL('image/jpeg', 0.72);
+            thumbnailUrl = canvas.toDataURL('image/jpeg', 0.78);
           }
         } catch {}
-
-        finish({
-          duration,
-          width,
-          height,
-          aspectRatio,
-          orientation,
-          fps: 30,
-          hasAudio: true,
-          thumbnailUrl
-        });
+        finishNow(thumbnailUrl);
       };
 
       try {
         video.currentTime = seekTarget;
       } catch {
-        clearTimeout(timeout);
-        finish({
-          duration,
-          width,
-          height,
-          aspectRatio,
-          orientation,
-          fps: 30,
-          hasAudio: true,
-          thumbnailUrl: ''
-        });
+        clearTimeout(thumbTimer);
+        finishNow('');
+      }
+    };
+
+    const readResolvedMeta = () => {
+      const rawDur = video.duration;
+      if (!Number.isFinite(rawDur) || rawDur <= 0) return;
+      const duration = Math.round(rawDur * 100) / 100;
+      const width = video.videoWidth || 1920;
+      const height = video.videoHeight || 1080;
+      captureThumbAndFinish(duration, width, height);
+    };
+
+    video.onloadedmetadata = () => {
+      if (Number.isFinite(video.duration) && video.duration > 0) {
+        readResolvedMeta();
+      } else {
+        // Handle WebM / Chrome streams reporting Infinity duration initially
+        video.ondurationchange = () => {
+          if (Number.isFinite(video.duration) && video.duration > 0) {
+            video.ondurationchange = null;
+            readResolvedMeta();
+          }
+        };
+        try {
+          video.currentTime = 1e9;
+        } catch {
+          captureThumbAndFinish(10, video.videoWidth || 1920, video.videoHeight || 1080);
+        }
       }
     };
 
     video.onerror = () => {
-      clearTimeout(timeout);
+      clearTimeout(masterTimeout);
       finish({
-        duration: 8,
+        duration: 10,
         width: 1920,
         height: 1080,
         aspectRatio: '16:9',

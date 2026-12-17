@@ -1,27 +1,23 @@
 import React, { useState, useEffect } from 'react';
 import {
-  LayoutGrid,
   Film,
   Scissors,
   Download,
   Settings,
   Undo2,
   Redo2,
-  Wand2,
-  Type,
+  Sparkles,
   Mic,
-  Zap,
   Bookmark,
   ChevronLeft,
   ChevronRight,
   Menu,
   X,
   Save,
-  Search,
   Edit2
 } from 'lucide-react';
 
-export type StudioTab = 'project' | 'media' | 'montage' | 'export' | 'settings';
+export type StudioTab = 'montage' | 'media' | 'export' | 'settings';
 
 interface StudioLayoutProps {
   children: React.ReactNode;
@@ -36,18 +32,14 @@ interface StudioLayoutProps {
   canRedo: boolean;
   onUndo: () => void;
   onRedo: () => void;
-  onOpenCommandPalette: () => void;
-  onOpenAutoMontage: () => void;
   onOpenSubtitles: () => void;
   onOpenAudioStudio: () => void;
-  onOpenBeatSync: () => void;
   onOpenTemplates: () => void;
 }
 
 const NAV_ITEMS: Array<{ id: StudioTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
-  { id: 'project', label: 'Projekt', icon: LayoutGrid },
-  { id: 'media', label: 'Media', icon: Film },
   { id: 'montage', label: 'Montaż', icon: Scissors },
+  { id: 'media', label: 'Media', icon: Film },
   { id: 'export', label: 'Eksport', icon: Download },
   { id: 'settings', label: 'Ustawienia', icon: Settings }
 ];
@@ -65,11 +57,8 @@ export function StudioLayout({
   canRedo,
   onUndo,
   onRedo,
-  onOpenCommandPalette,
-  onOpenAutoMontage,
   onOpenSubtitles,
   onOpenAudioStudio,
-  onOpenBeatSync,
   onOpenTemplates
 }: StudioLayoutProps) {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
@@ -105,10 +94,8 @@ export function StudioLayout({
   };
 
   const studioTools = [
-    { id: 'auto-montage', label: 'Auto-Montaż', icon: Wand2, action: onOpenAutoMontage },
-    { id: 'subtitles', label: 'Napisy i SRT', icon: Type, action: onOpenSubtitles },
-    { id: 'audio', label: 'Dyktafon i Muzyka', icon: Mic, action: onOpenAudioStudio },
-    { id: 'beatsync', label: 'Beat-Sync (BPM)', icon: Zap, action: onOpenBeatSync },
+    { id: 'subtitles', label: 'Napisy PL (AI)', icon: Sparkles, action: onOpenSubtitles },
+    { id: 'audio', label: 'Muzyka i Dyktafon', icon: Mic, action: onOpenAudioStudio },
     { id: 'templates', label: 'Szablony', icon: Bookmark, action: onOpenTemplates }
   ];
 
@@ -123,7 +110,7 @@ export function StudioLayout({
 
   return (
     <div className="h-[100dvh] w-full flex overflow-hidden bg-[#0b0c0f] text-[#f4f5f7]">
-      {/* Mobile Tools Drawer — strictly studio tools & save action, zero workspace tab duplication */}
+      {/* Mobile Tools Drawer */}
       {isMobileDrawerOpen && (
         <div className="fixed inset-0 z-50 md:hidden flex animate-fade-in">
           <div
@@ -138,9 +125,14 @@ export function StudioLayout({
           >
             <div className="space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
-                <span className="font-display font-bold text-base tracking-tight text-white">
-                  Kapi-Studio
-                </span>
+                <div className="flex items-center gap-2">
+                  <div className="w-7 h-7 rounded-lg bg-[#14b8a6] text-[#090a0d] flex items-center justify-center shrink-0">
+                    <Scissors className="w-4 h-4 stroke-[2.4]" />
+                  </div>
+                  <span className="font-display font-bold text-base tracking-tight text-white">
+                    Kapi-Studio
+                  </span>
+                </div>
                 <button
                   type="button"
                   onClick={() => setIsMobileDrawerOpen(false)}
@@ -152,7 +144,7 @@ export function StudioLayout({
               </div>
 
               <div className="space-y-1">
-                <p className="px-2 pb-1 text-xs font-medium text-zinc-400">Narzędzia montażowe</p>
+                <p className="px-2 pb-1 text-xs font-medium text-zinc-400">Narzędzia studia</p>
                 {studioTools.map((tool) => {
                   const Icon = tool.icon;
                   return (
@@ -195,15 +187,15 @@ export function StudioLayout({
       <aside
         aria-label="Nawigacja główna"
         className={`hidden md:flex shrink-0 h-full flex-col justify-between bg-[#13151a] border-r border-white/[0.08] transition-[width] duration-200 ${
-          isSidebarCollapsed ? 'w-16' : 'w-60'
+          isSidebarCollapsed ? 'w-16' : 'w-56'
         }`}
       >
         <div className="h-12 px-3 border-b border-white/[0.08] flex items-center justify-between gap-2">
           <button
             type="button"
-            onClick={() => onTabChange('project')}
+            onClick={() => onTabChange('montage')}
             className="flex items-center gap-2.5 min-w-0 cursor-pointer"
-            title="Przejdź do przeglądu projektu"
+            title="Przejdź do montażu"
           >
             <div className="w-7 h-7 rounded-lg bg-[#14b8a6] text-[#090a0d] flex items-center justify-center shrink-0">
               <Scissors className="w-4 h-4 stroke-[2.4]" />
@@ -233,7 +225,7 @@ export function StudioLayout({
         <div className="flex-1 overflow-y-auto px-2 py-4 space-y-6 custom-scrollbar">
           <div>
             {!isSidebarCollapsed && (
-              <p className="px-2.5 pb-1.5 text-xs font-medium text-zinc-500">Obszar roboczy</p>
+              <p className="px-2.5 pb-1.5 text-[11px] font-medium text-zinc-500">Obszar roboczy</p>
             )}
             <nav className="space-y-1">
               {NAV_ITEMS.map((item) => {
@@ -266,7 +258,7 @@ export function StudioLayout({
 
           <div className="pt-4 border-t border-white/[0.06]">
             {!isSidebarCollapsed && (
-              <p className="px-2.5 pb-1.5 text-xs font-medium text-zinc-500">Narzędzia</p>
+              <p className="px-2.5 pb-1.5 text-[11px] font-medium text-zinc-500">Narzędzia</p>
             )}
             <div className="space-y-1">
               {studioTools.map((tool) => {
@@ -308,7 +300,7 @@ export function StudioLayout({
       {/* Main Content Shell */}
       <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
         {/* Focused Single-Row Top Bar */}
-        <header className="h-12 shrink-0 bg-[#13151a] border-b border-white/[0.08] px-2.5 sm:px-4 flex items-center justify-between gap-3 z-30">
+        <header className="h-12 shrink-0 bg-[#13151a] border-b border-white/[0.08] px-2.5 sm:px-4 flex items-center justify-between gap-2.5 z-30">
           {/* Zone 1: Mobile Tools Trigger + Editable Project Name */}
           <div className="flex items-center gap-2 min-w-0 flex-1">
             <button
@@ -352,19 +344,8 @@ export function StudioLayout({
             )}
           </div>
 
-          {/* Zone 2: Undo/Redo & Command Palette */}
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={onOpenCommandPalette}
-              className="hidden sm:flex items-center gap-1.5 px-2.5 h-8 rounded-lg bg-[#1a1d24] hover:bg-[#222630] border border-white/[0.08] text-xs text-zinc-300 hover:text-white transition-colors cursor-pointer whitespace-nowrap"
-              title="Paleta poleceń (Ctrl+K)"
-            >
-              <Search className="w-3.5 h-3.5 text-zinc-400" />
-              <span>Polecenia</span>
-              <kbd className="font-mono text-[10px] text-zinc-500 ml-0.5">⌘K</kbd>
-            </button>
-
+          {/* Zone 2: Undo/Redo + Primary Export Action */}
+          <div className="flex items-center gap-2 shrink-0">
             <div className="flex items-center bg-[#1a1d24] border border-white/[0.08] rounded-lg p-0.5">
               <button
                 type="button"
@@ -388,7 +369,6 @@ export function StudioLayout({
               </button>
             </div>
 
-            {/* Zone 3: Single Primary Action */}
             {activeTab !== 'export' && (
               <button
                 type="button"
@@ -403,15 +383,15 @@ export function StudioLayout({
         </header>
 
         {/* Active View Viewport */}
-        <main className="flex-1 min-h-0 w-full overflow-hidden flex flex-col pb-[60px] md:pb-0">
+        <main className="flex-1 min-h-0 w-full overflow-hidden flex flex-col pb-[58px] md:pb-0">
           {children}
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation Bar (Fixed Thumb Zone) */}
+      {/* Mobile Bottom Navigation Bar (4 Focused Views) */}
       <nav
         aria-label="Nawigacja mobilna"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-[60px] bg-[#13151a]/95 backdrop-blur-md border-t border-white/[0.08] px-1 pb-safe grid grid-cols-5 items-center"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-[58px] bg-[#13151a]/95 backdrop-blur-md border-t border-white/[0.08] px-2 pb-safe grid grid-cols-4 items-center"
       >
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
@@ -422,12 +402,12 @@ export function StudioLayout({
               type="button"
               onClick={() => onTabChange(item.id)}
               aria-current={isActive ? 'page' : undefined}
-              className={`flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-lg transition-colors cursor-pointer ${
+              className={`flex flex-col items-center justify-center gap-1 min-h-[44px] rounded-lg transition-colors cursor-pointer ${
                 isActive ? 'text-[#2dd4bf] font-semibold' : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
               <Icon className="w-4 h-4" />
-              <span className="text-[10px] leading-none whitespace-nowrap">{item.label}</span>
+              <span className="text-[11px] leading-none whitespace-nowrap">{item.label}</span>
             </button>
           );
         })}

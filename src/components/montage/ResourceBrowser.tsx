@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
-import { Film, Palette, Plus, Music, Type, Mic } from 'lucide-react';
+import { Film, Palette, Plus, Music, Sparkles, Mic } from 'lucide-react';
 import type { ColorGradePreset, MediaClip, ProjectState } from '../../types/project';
 import { COLOR_GRADE_PRESETS, formatTimeSimple } from '../../core/timelineEngine';
 
 interface ResourceBrowserProps {
   project: ProjectState;
   onAddClipToTimeline: (clip: MediaClip) => void;
-  onNavigateMedia: () => void;
+  onImportClick: () => void;
   onSelectColorPreset: (preset: ColorGradePreset) => void;
   onOpenSubtitles: () => void;
   onOpenAudioStudio: () => void;
@@ -15,7 +15,7 @@ interface ResourceBrowserProps {
 export function ResourceBrowser({
   project,
   onAddClipToTimeline,
-  onNavigateMedia,
+  onImportClick,
   onSelectColorPreset,
   onOpenSubtitles,
   onOpenAudioStudio
@@ -50,12 +50,12 @@ export function ResourceBrowser({
 
         <button
           type="button"
-          onClick={onNavigateMedia}
-          className="px-2 py-1 rounded-lg text-xs font-medium text-[#2dd4bf] hover:bg-[#14b8a6]/10 flex items-center gap-1 cursor-pointer whitespace-nowrap"
-          title="Importuj więcej plików"
+          onClick={onImportClick}
+          className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-[#14b8a6]/15 hover:bg-[#14b8a6]/25 text-[#2dd4bf] flex items-center gap-1 cursor-pointer whitespace-nowrap"
+          title="Dodaj filmy, zdjęcia lub audio z urządzenia"
         >
           <Plus className="w-3.5 h-3.5" />
-          <span>Import</span>
+          <span>Dodaj plik</span>
         </button>
       </div>
 
@@ -67,10 +67,10 @@ export function ResourceBrowser({
                 <p className="text-xs text-zinc-400">Brak plików w bibliotece</p>
                 <button
                   type="button"
-                  onClick={onNavigateMedia}
-                  className="px-3 py-1.5 rounded-lg bg-[#14b8a6] text-[#090a0d] text-xs font-bold cursor-pointer"
+                  onClick={onImportClick}
+                  className="px-3.5 py-2 rounded-lg bg-[#14b8a6] hover:bg-[#2dd4bf] text-[#090a0d] text-xs font-bold cursor-pointer"
                 >
-                  Dodaj pliki
+                  Dodaj film lub zdjęcie
                 </button>
               </div>
             ) : (
@@ -91,8 +91,10 @@ export function ResourceBrowser({
                           referrerPolicy="no-referrer"
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                         />
-                      ) : (
+                      ) : clip.type === 'audio' ? (
                         <Music className="w-5 h-5 text-[#2dd4bf]" />
+                      ) : (
+                        <Film className="w-5 h-5 text-zinc-500" />
                       )}
                       <span className="absolute bottom-1 right-1 px-1 rounded bg-black/75 text-[10px] font-mono tabular-nums text-white">
                         {formatTimeSimple(clip.duration)}
@@ -110,7 +112,7 @@ export function ResourceBrowser({
               <button
                 type="button"
                 onClick={onOpenAudioStudio}
-                className="py-2 px-2.5 rounded-lg bg-[#1a1d24] hover:bg-[#222630] border border-white/[0.06] text-xs text-zinc-200 flex items-center justify-center gap-1.5 cursor-pointer"
+                className="py-2 px-2 rounded-lg bg-[#1a1d24] hover:bg-[#222630] border border-white/[0.06] text-xs text-zinc-200 flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Mic className="w-3.5 h-3.5 text-[#2dd4bf]" />
                 <span>Audio</span>
@@ -118,10 +120,10 @@ export function ResourceBrowser({
               <button
                 type="button"
                 onClick={onOpenSubtitles}
-                className="py-2 px-2.5 rounded-lg bg-[#1a1d24] hover:bg-[#222630] border border-white/[0.06] text-xs text-zinc-200 flex items-center justify-center gap-1.5 cursor-pointer"
+                className="py-2 px-2 rounded-lg bg-[#1a1d24] hover:bg-[#222630] border border-white/[0.06] text-xs text-zinc-200 flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <Type className="w-3.5 h-3.5 text-[#2dd4bf]" />
-                <span>Napisy</span>
+                <Sparkles className="w-3.5 h-3.5 text-[#2dd4bf]" />
+                <span>Napisy PL</span>
               </button>
             </div>
           </>

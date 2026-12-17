@@ -8,7 +8,8 @@ import {
   Trash2,
   Copy,
   Volume2,
-  VolumeX
+  VolumeX,
+  RotateCcw
 } from 'lucide-react';
 import type {
   FitMode,
@@ -16,6 +17,7 @@ import type {
   TimelineItem,
   TransitionType
 } from '../../types/project';
+import { formatTimeSimple } from '../../core/timelineEngine';
 
 interface ClipInspectorProps {
   selectedItem: TimelineItem | null;
@@ -64,6 +66,11 @@ export function ClipInspector({
   }
 
   const isImage = selectedClip.type === 'image';
+  const speed = selectedItem.speed || 1;
+  const fullVideoDuration = Math.max(0.5, Number((selectedClip.duration / speed).toFixed(2)));
+  const isTrimmedVideo =
+    !isImage &&
+    (selectedItem.sourceStart > 0.05 || Math.abs(selectedItem.duration - fullVideoDuration) > 0.15);
 
   return (
     <div className="h-full bg-[#13151a] border border-white/[0.08] rounded-xl flex flex-col overflow-hidden">
@@ -122,7 +129,7 @@ export function ClipInspector({
           <p className="font-semibold text-white truncate">{selectedClip.name}</p>
           <p className="text-[11px] text-zinc-400 font-mono tabular-nums mt-0.5">
             {isImage ? 'Zdjęcie' : 'Wideo'} · {selectedClip.width}×{selectedClip.height} ·{' '}
-            {selectedItem.duration.toFixed(1)}s
+            {formatTimeSimple(selectedItem.duration)}
           </p>
         </div>
 
@@ -135,21 +142,21 @@ export function ClipInspector({
                   Czas trwania
                 </label>
                 <span className="font-mono tabular-nums text-[#2dd4bf] font-semibold">
-                  {selectedItem.duration.toFixed(1)}s
+                  {formatTimeSimple(selectedItem.duration)} ({selectedItem.duration.toFixed(1)}s)
                 </span>
               </div>
               <input
                 id="inspector-duration"
                 type="range"
                 min={0.5}
-                max={isImage ? 20 : Math.max(1, selectedClip.duration)}
+                max={isImage ? 20 : Math.max(1, Number(((selectedClip.duration - selectedItem.sourceStart) / speed).toFixed(2)))}
                 step={0.1}
                 value={selectedItem.duration}
                 onChange={(e) => {
                   const nextDur = parseFloat(e.target.value);
                   onUpdateItem(selectedItem.id, {
                     duration: nextDur,
-                    sourceEnd: Number((selectedItem.sourceStart + nextDur * selectedItem.speed).toFixed(2))
+                    sourceEnd: Number((selectedItem.sourceStart + nextDur * speed).toFixed(2))
                   });
                 }}
                 className="w-full accent-[#14b8a6] cursor-pointer"
@@ -164,6 +171,23 @@ export function ClipInspector({
                 </button>
               )}
 
+              {isTrimmedVideo && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateItem(selectedItem.id, {
+                      sourceStart: 0,
+                      sourceEnd: selectedClip.duration,
+                      duration: fullVideoDuration
+                    })
+                  }
+                  className="w-full py-1.5 px-2.5 rounded-lg bg-[#14b8a6]/15 hover:bg-[#14b8a6]/25 border border-[#14b8a6]/40 text-[#2dd4bf] text-[11px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>Przywróć pełny czas filmu ({formatTimeSimple(fullVideoDuration)})</span>
+                </button>
+              )}
+
               {!isImage && selectedClip.duration > 0.6 && (
                 <div className="pt-1 space-y-1.5">
                   <div className="flex items-center justify-between">
@@ -171,7 +195,7 @@ export function ClipInspector({
                       Punkt startu klipu (In)
                     </label>
                     <span className="font-mono tabular-nums text-zinc-200">
-                      {selectedItem.sourceStart.toFixed(1)}s
+                      {formatTimeSimple(selectedItem.sourceStart)}
                     </span>
                   </div>
                   <input
@@ -184,12 +208,12 @@ export function ClipInspector({
                     onChange={(e) => {
                       const nextStart = parseFloat(e.target.value);
                       const maxAvail = Math.max(0.2, selectedClip.duration - nextStart);
-                      const nextDur = Math.min(selectedItem.duration, maxAvail / (selectedItem.speed || 1));
+                      const nextDur = Math.min(selectedItem.duration, maxAvail / speed);
                       onUpdateItem(selectedItem.id, {
                         sourceStart: nextStart,
                         duration: Number(Math.max(0.2, nextDur).toFixed(2)),
                         sourceEnd: Number(
-                          Math.min(selectedClip.duration, nextStart + nextDur * (selectedItem.speed || 1)).toFixed(2)
+                          Math.min(selectedClip.duration, nextStart + nextDur * speed).toFixed(2)
                         )
                       });
                     }}
@@ -356,7 +380,6 @@ export function ClipInspector({
           </div>
         ) : (
           <div className="space-y-4">
-            {/* Transitions */}
             <div className="space-y-2">
               <label htmlFor="trans-in" className="text-zinc-300 font-medium block">
                 Przejście wejścia

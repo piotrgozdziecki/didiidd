@@ -17,8 +17,10 @@ import {
   slugifyFileName,
   splitTimelineItemAtTime,
   switchProjectSequence,
-  syncMediaUsage
+  syncMediaUsage,
+  wrapSubtitleLines
 } from './timelineEngine';
+import { buildSubtitleLayersFromTranscription, encodeMonoPcmToWavBlob } from './audioExtractor';
 import type { MediaClip, ProjectState, TimelineItem } from '../types/project';
 
 function makeItem(id: string, clipId: string, start: number, duration: number, speed = 1): TimelineItem {
@@ -254,4 +256,40 @@ test('syncMediaUsage, alignTimelineToBpm, SRT roundtrip, color CSS & transitions
   assert.deepEqual(dims11, { width: 1080, height: 1080 });
 
   assert.equal(slugifyFileName('Podróż przez Alpy (Łódź)'), 'podroz_przez_alpy_lodz');
+});
+
+test('wrapSubtitleLines wraps long Polish text cleanly without breaking words', () => {
+  const lines = wrapSubtitleLines('Pierwsze promienie słońca przebijają się przez gęstą mgłę w dolinie.', 28);
+  assert.ok(lines.length >= 2);
+  lines.forEach((line) => assert.ok(line.length <= 28));
+  assert.equal(lines.join(' '), 'Pierwsze promienie słońca przebijają się przez gęstą mgłę w dolinie.');
+});
+
+test('encodeMonoPcmToWavBlob generates valid RIFF WAV header and expected byte length', async () => {
+  const samples = new Float32Array([0, 0.5, -0.5, 0.25]);
+  const blob = encodeMonoPcmToWavBlob(samples, 16000);
+  assert.equal(blob.type, 'audio/wav');
+  assert.equal(blob.size, 44 + samples.length * 2);
+
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  assert.equal(String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]), 'RIFF');
+  assert.equal(String.fromCharCode(bytes[8], bytes[9], bytes[10], bytes[11]), 'WAVE');
+});
+
+test('buildSubtitleLayersFromTranscription sorts, prevents overlaps, and preserves Polish diacritics', () => {
+  const layers = buildSubtitleLayersFromTranscription(
+    [
+      { startSec: 4.0, endSec: 7.2, text: 'Żółć i gęś w Łodzi.' },
+      { startSec: 0.5, endSec: 4.4, text: 'Cześć, witam na naszym kanale!' }
+    ],
+    10,
+    'karaoke'
+  );
+
+  assert.equal(layers.length, 2);
+  assert.equal(layers[0].text, 'Cześć, witam na naszym kanale!');
+  assert.equal(layers[0].style, 'karaoke');
+  assert.equal(layers[0].color, '#2dd4bf');
+  assert.ok(layers[1].timelineStart >= layers[0].timelineStart + layers[0].duration);
+  assert.equal(layers[1].text, 'Żółć i gęś w Łodzi.');
 });

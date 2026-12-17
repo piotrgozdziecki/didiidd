@@ -13,7 +13,6 @@ import {
   CheckSquare,
   Square,
   ArrowRight,
-  Wand2,
   Eye,
   X
 } from 'lucide-react';
@@ -29,7 +28,6 @@ interface MediaManagerProps {
   onAddClipsToTimeline: (clips: MediaClip[]) => void;
   onUpdateClip: (clipId: string, updates: Partial<MediaClip>) => void;
   onRemoveClips: (clipIds: string[]) => void;
-  onOpenAutoMontage: () => void;
 }
 
 type FilterMode = 'all' | MediaType | 'favorites';
@@ -40,8 +38,7 @@ export function MediaManager({
   onImportFiles,
   onAddClipsToTimeline,
   onUpdateClip,
-  onRemoveClips,
-  onOpenAutoMontage
+  onRemoveClips
 }: MediaManagerProps) {
   const safeClips = Array.isArray(clips) ? clips : [];
   const toast = useStudioToast();
@@ -161,18 +158,6 @@ export function MediaManager({
               <span>{isImporting ? 'Wczytywanie...' : 'Dodaj pliki'}</span>
             </button>
 
-            {safeClips.length > 0 && (
-              <button
-                type="button"
-                onClick={onOpenAutoMontage}
-                className="px-3.5 py-2 min-h-[42px] rounded-xl bg-[#1a1d24] hover:bg-[#222630] border border-white/[0.08] text-zinc-200 text-xs sm:text-sm font-medium flex items-center gap-2 cursor-pointer whitespace-nowrap"
-              >
-                <Wand2 className="w-4 h-4 text-[#2dd4bf]" />
-                <span>Auto-Montaż</span>
-              </button>
-            )}
-
-            {/* Clean Overflow Menu for secondary maintenance actions */}
             <div ref={overflowRef} className="relative">
               <button
                 type="button"
@@ -294,7 +279,7 @@ export function MediaManager({
           </div>
         </div>
 
-        {/* Batch Action Bar when items selected */}
+        {/* Batch Action Bar */}
         {selectedIds.length > 0 && (
           <div className="rounded-xl bg-[#1a1d24] border border-[#14b8a6]/40 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 animate-fade-in">
             <span className="text-xs sm:text-sm font-medium text-white">
