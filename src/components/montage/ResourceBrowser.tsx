@@ -34,7 +34,7 @@ export function ResourceBrowser({
             }`}
           >
             <Film className="w-3.5 h-3.5" />
-            <span>Media</span>
+            <span>Biblioteka</span>
           </button>
           <button
             type="button"
@@ -44,7 +44,7 @@ export function ResourceBrowser({
             }`}
           >
             <Palette className="w-3.5 h-3.5" />
-            <span>Filtry</span>
+            <span>Kolory</span>
           </button>
         </div>
 
