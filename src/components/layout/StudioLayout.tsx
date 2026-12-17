@@ -38,10 +38,10 @@ interface StudioLayoutProps {
 }
 
 const NAV_ITEMS: Array<{ id: StudioTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
-  { id: 'montage', label: 'Montaż', icon: Scissors },
-  { id: 'media', label: 'Media', icon: Film },
+  { id: 'montage', label: 'Edytor', icon: Scissors },
+  { id: 'media', label: 'Biblioteka', icon: Film },
   { id: 'export', label: 'Eksport', icon: Download },
-  { id: 'settings', label: 'Ustawienia', icon: Settings }
+  { id: 'settings', label: 'Projekt', icon: Settings }
 ];
 
 export function StudioLayout({
@@ -95,8 +95,8 @@ export function StudioLayout({
   };
 
   const studioTools = [
-    { id: 'subtitles', label: 'Napisy PL (AI)', icon: Sparkles, action: onOpenSubtitles },
-    { id: 'audio', label: 'Muzyka i Dyktafon', icon: Mic, action: onOpenAudioStudio },
+    { id: 'subtitles', label: 'Napisy AI (PL)', icon: Sparkles, action: onOpenSubtitles },
+    { id: 'audio', label: 'Studio audio', icon: Mic, action: onOpenAudioStudio },
     { id: 'templates', label: 'Szablony', icon: Bookmark, action: onOpenTemplates }
   ];
 
@@ -110,10 +110,10 @@ export function StudioLayout({
       : 'Zapisano lokalnie';
 
   return (
-    <div className="h-[100dvh] w-full flex overflow-hidden bg-[#101114] text-[#f4f5f7]">
+    <div className="studio-shell h-[100dvh] w-full flex overflow-hidden bg-[#101114] text-[#f4f5f7]">
       {/* Mobile Tools Drawer */}
       {isMobileDrawerOpen && (
-        <div className="fixed inset-0 z-50 md:hidden flex animate-fade-in">
+        <div className="fixed inset-0 z-50 lg:hidden flex animate-fade-in">
           <div
             className="fixed inset-0 bg-black/75 backdrop-blur-sm"
             onClick={() => setIsMobileDrawerOpen(false)}
@@ -187,7 +187,7 @@ export function StudioLayout({
       {/* Desktop Collapsible Navigation Rail */}
       <aside
         aria-label="Nawigacja główna"
-        className={`hidden md:flex shrink-0 h-full flex-col justify-between bg-[#191b20] border-r border-white/[0.08] transition-[width] duration-200 ${
+        className={`hidden lg:flex shrink-0 h-full flex-col justify-between bg-[#191b20] border-r border-white/[0.08] transition-[width] duration-200 ${
           isSidebarCollapsed ? 'w-16' : 'w-56'
         }`}
       >
@@ -370,6 +370,16 @@ export function StudioLayout({
               </button>
             </div>
 
+            <button
+              type="button"
+              onClick={onSaveNow}
+              aria-label={saveLabel}
+              title={saveLabel}
+              className="w-8 h-8 flex items-center justify-center rounded-lg bg-[#23262d] border border-white/[0.08] text-[#43edc4] hover:text-white hover:bg-[#2d323a] cursor-pointer transition-colors"
+            >
+              <Save className="w-4 h-4" />
+            </button>
+
             {activeTab !== 'export' && (
               <button
                 type="button"
@@ -384,7 +394,7 @@ export function StudioLayout({
         </header>
 
         {/* Active View Viewport */}
-        <main className="flex-1 min-h-0 w-full overflow-hidden flex flex-col pb-[58px] md:pb-0">
+        <main className="flex-1 min-h-0 w-full overflow-hidden flex flex-col pb-[calc(58px+env(safe-area-inset-bottom))] lg:pb-0">
           {children}
         </main>
       </div>
@@ -392,7 +402,7 @@ export function StudioLayout({
       {/* Mobile Bottom Navigation Bar (4 Focused Views) */}
       <nav
         aria-label="Nawigacja mobilna"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-[58px] bg-[#191b20]/95 backdrop-blur-md border-t border-white/[0.08] px-2 pb-safe grid grid-cols-4 items-center"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-[calc(58px+env(safe-area-inset-bottom))] bg-[#191b20]/95 backdrop-blur-md border-t border-white/[0.08] px-2 pb-safe grid grid-cols-4 items-center"
       >
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
