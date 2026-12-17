@@ -4,8 +4,8 @@
   "description": "Nowoczesne studio montażu wideo i zdjęć z wielościeżkową osią czasu, korekcją barwną, napisami SRT, muzyką i eksportem w przeglądarce.",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#0b0c0f",
-  "theme_color": "#0b0c0f",
+  "background_color": "#101114",
+  "theme_color": "#101114",
   "orientation": "any",
   "lang": "pl",
   "icons": [
