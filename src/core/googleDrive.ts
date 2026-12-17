@@ -211,13 +211,43 @@ async function driveBlob(fileId: string, accessToken: string): Promise<Blob> {
   return response.blob();
 }
 
+/** Reads every page so large projects are not silently truncated at 100 files. */
+async function listDriveFiles(
+  query: string,
+  accessToken: string,
+  fields: string,
+  orderBy?: string,
+  pageSize = 100
+): Promise<DriveFile[]> {
+  const params = new URLSearchParams({
+    q: query,
+    pageSize: String(pageSize),
+    fields: `nextPageToken,files(${fields})`
+  });
+  if (orderBy) params.set('orderBy', orderBy);
+
+  const allFiles: DriveFile[] = [];
+  let pageToken: string | undefined;
+
+  do {
+    if (pageToken) params.set('pageToken', pageToken);
+    else params.delete('pageToken');
+
+    const result = await driveJson<DriveListResponse>(`/files?${params.toString()}`, accessToken);
+    allFiles.push(...(result.files || []));
+    pageToken = result.nextPageToken;
+  } while (pageToken);
+
+  return allFiles;
+}
+
 async function listFolderContents(folderId: string, accessToken: string): Promise<DriveFile[]> {
-  const query = encodeURIComponent(`'${folderId}' in parents and trashed = false`);
-  const result = await driveJson<DriveListResponse>(
-    `/files?q=${query}&pageSize=100&orderBy=name&fields=files(id,name,mimeType,size,modifiedTime,appProperties)`,
-    accessToken
+  return listDriveFiles(
+    `'${folderId}' in parents and trashed = false`,
+    accessToken,
+    'id,name,mimeType,size,modifiedTime,appProperties',
+    'name'
   );
-  return result.files || [];
 }
 
 async function findOrCreateProjectFolder(
@@ -352,14 +382,13 @@ async function uploadDriveFile(
 }
 
 export async function listKapiDriveProjects(accessToken: string): Promise<GoogleDriveProject[]> {
-  const query = encodeURIComponent(
-    `trashed = false and mimeType = '${FOLDER_MIME}' and appProperties has { key = 'kapiStudio' and value = 'project' }`
+  const files = await listDriveFiles(
+    `trashed = false and mimeType = '${FOLDER_MIME}' and appProperties has { key = 'kapiStudio' and value = 'project' }`,
+    accessToken,
+    'id,name,modifiedTime,webViewLink',
+    'modifiedTime desc'
   );
-  const result = await driveJson<DriveListResponse>(
-    `/files?q=${query}&pageSize=50&orderBy=modifiedTime desc&fields=files(id,name,modifiedTime,webViewLink)`,
-    accessToken
-  );
-  return (result.files || []).map((file) => ({
+  return files.map((file) => ({
     id: file.id,
     name: file.name,
     modifiedTime: file.modifiedTime,

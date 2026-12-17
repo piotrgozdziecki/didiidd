@@ -27,6 +27,11 @@ export interface RenderExportResult {
   height: number;
 }
 
+/** Returns the frame interval used by the real-time canvas renderer. */
+export function getRenderFrameIntervalMs(fps: RenderExportOptions['fps']): number {
+  return 1000 / fps;
+}
+
 function loadImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     const img = new Image();
@@ -180,7 +185,7 @@ export async function renderProjectToVideo(
   const audioSources: AudioBufferSourceNode[] = [];
   const combinedTracks: MediaStreamTrack[] = [];
 
-  const renderFps = Math.min(30, options.fps);
+  const renderFps = options.fps;
   const manualStream = canvas.captureStream(0);
   const manualTrack = manualStream.getVideoTracks()[0] as
     | (MediaStreamTrack & { requestFrame?: () => void })
@@ -586,9 +591,9 @@ export async function renderProjectToVideo(
     await drawFrameAt(0);
     recorder.start(250);
     activeVideoTrack?.requestFrame?.();
-    options.onProgress(12, 'Renderowanie wideo...');
+    options.onProgress(12, `Renderowanie wideo (${renderFps} FPS)...`);
 
-    const frameIntervalMs = 1000 / renderFps;
+    const frameIntervalMs = getRenderFrameIntervalMs(renderFps);
     const renderStartWall = performance.now();
 
     while (true) {
@@ -606,7 +611,7 @@ export async function renderProjectToVideo(
       const pct = Math.min(96, Math.round(12 + (simTime / totalDuration) * 84));
       options.onProgress(
         pct,
-        `Renderowanie ${simTime.toFixed(1)}s / ${totalDuration.toFixed(1)}s`
+        `Renderowanie ${renderFps} FPS · ${simTime.toFixed(1)}s / ${totalDuration.toFixed(1)}s`
       );
 
       if (elapsedSec >= totalDuration) break;
