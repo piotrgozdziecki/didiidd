@@ -70,7 +70,7 @@ function ModalFrame({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-2xl max-h-[88dvh] bg-[#191b20] border border-white/12 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+        className="w-full max-w-2xl max-h-[88dvh] bg-[#141823] border border-white/12 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-5 py-4 border-b border-white/[0.08] flex items-start justify-between gap-3 shrink-0">
@@ -198,7 +198,7 @@ export function SubtitlesModal({
       duration: Number(dur.toFixed(2)),
       positionY: 0.85,
       fontSize: 22,
-      color: newStyle === 'karaoke' ? '#43edc4' : '#ffffff',
+      color: newStyle === 'karaoke' ? '#91A8FF' : '#ffffff',
       backgroundColor: newStyle === 'minimal' ? 'rgba(16, 17, 20, 0.45)' : 'rgba(16, 17, 20, 0.78)'
     };
     const next = [...draftLayers, layer].sort((a, b) => a.timelineStart - b.timelineStart);
@@ -258,11 +258,11 @@ export function SubtitlesModal({
         />
 
         {/* AI Polish Speech Transcription Card */}
-        <div className="p-4 rounded-xl bg-[#00d6a5]/10 border border-[#00d6a5]/35 space-y-3">
+        <div className="p-4 rounded-xl bg-[#6685FF]/10 border border-[#6685FF]/35 space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="space-y-0.5">
               <div className="flex items-center gap-1.5 text-sm font-bold text-white">
-                <Sparkles className="w-4 h-4 text-[#43edc4]" />
+                <Sparkles className="w-4 h-4 text-[#91A8FF]" />
                 <span>Automatyczne napisy z dźwięku (PL)</span>
               </div>
               <p className="text-zinc-300 leading-relaxed">
@@ -280,7 +280,7 @@ export function SubtitlesModal({
               type="button"
               disabled={isGeneratingAi || isStaticPagesHost}
               onClick={handleGenerateFromAudio}
-              className="px-4 py-2.5 min-h-[42px] rounded-xl bg-[#00d6a5] hover:bg-[#43edc4] text-[#07110e] font-bold flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap disabled:opacity-60 shrink-0"
+              className="px-4 py-2.5 min-h-[42px] rounded-xl bg-[#6685FF] hover:bg-[#91A8FF] text-[#070B16] font-bold flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap disabled:opacity-60 shrink-0"
             >
               {isGeneratingAi ? (
                 <>
@@ -297,7 +297,7 @@ export function SubtitlesModal({
           </div>
 
           {aiStatus && (
-            <p className="text-[11px] font-mono text-[#43edc4]">{aiStatus}</p>
+            <p className="text-[11px] font-mono text-[#91A8FF]">{aiStatus}</p>
           )}
 
           {aiError && (
@@ -309,7 +309,7 @@ export function SubtitlesModal({
         </div>
 
         {/* Manual Add Subtitle Form */}
-        <div className="p-3.5 rounded-xl bg-[#101114] border border-white/[0.08] space-y-3">
+        <div className="p-3.5 rounded-xl bg-[#0B0D12] border border-white/[0.08] space-y-3">
           <div className="space-y-1">
             <label htmlFor="sub-text-input" className="text-zinc-300 font-medium block">
               Dodaj napis ręcznie
@@ -323,7 +323,7 @@ export function SubtitlesModal({
                 if (e.key === 'Enter') handleAdd();
               }}
               placeholder="np. Witaj na naszym kanale..."
-              className="w-full h-9 px-3 rounded-lg bg-[#191b20] border border-white/10 text-white focus:border-[#00d6a5] focus:outline-none"
+              className="w-full h-9 px-3 rounded-lg bg-[#141823] border border-white/10 text-white focus:border-[#6685FF] focus:outline-none"
             />
           </div>
 
@@ -339,7 +339,7 @@ export function SubtitlesModal({
                 min="0"
                 value={newStart}
                 onChange={(e) => setNewStart(e.target.value)}
-                className="w-full h-8 px-2.5 rounded-lg bg-[#191b20] border border-white/10 text-white font-mono"
+                className="w-full h-8 px-2.5 rounded-lg bg-[#141823] border border-white/10 text-white font-mono"
               />
             </div>
             <div>
@@ -353,7 +353,7 @@ export function SubtitlesModal({
                 min="0.5"
                 value={newDuration}
                 onChange={(e) => setNewDuration(e.target.value)}
-                className="w-full h-8 px-2.5 rounded-lg bg-[#191b20] border border-white/10 text-white font-mono"
+                className="w-full h-8 px-2.5 rounded-lg bg-[#141823] border border-white/10 text-white font-mono"
               />
             </div>
             <div>
@@ -364,7 +364,7 @@ export function SubtitlesModal({
                 id="sub-style"
                 value={newStyle}
                 onChange={(e) => setNewStyle(e.target.value as SubtitleStyle)}
-                className="w-full h-8 px-2 rounded-lg bg-[#191b20] border border-white/10 text-white"
+                className="w-full h-8 px-2 rounded-lg bg-[#141823] border border-white/10 text-white"
               >
                 <option value="cinematic">Kinowe</option>
                 <option value="karaoke">Karaoke (Teal)</option>
@@ -379,24 +379,24 @@ export function SubtitlesModal({
               <button
                 type="button"
                 onClick={() => srtInputRef.current?.click()}
-                className="px-2.5 py-1.5 rounded-lg bg-[#23262d] hover:bg-[#2d323a] text-zinc-200 flex items-center gap-1 cursor-pointer"
+                className="px-2.5 py-1.5 rounded-lg bg-[#1C2230] hover:bg-[#283247] text-zinc-200 flex items-center gap-1 cursor-pointer"
               >
-                <Upload className="w-3.5 h-3.5 text-[#43edc4]" />
+                <Upload className="w-3.5 h-3.5 text-[#91A8FF]" />
                 <span>Importuj .srt</span>
               </button>
               <button
                 type="button"
                 onClick={handleExportSrt}
-                className="px-2.5 py-1.5 rounded-lg bg-[#23262d] hover:bg-[#2d323a] text-zinc-200 flex items-center gap-1 cursor-pointer"
+                className="px-2.5 py-1.5 rounded-lg bg-[#1C2230] hover:bg-[#283247] text-zinc-200 flex items-center gap-1 cursor-pointer"
               >
-                <Download className="w-3.5 h-3.5 text-[#43edc4]" />
+                <Download className="w-3.5 h-3.5 text-[#91A8FF]" />
                 <span>Eksportuj .srt</span>
               </button>
             </div>
             <button
               type="button"
               onClick={handleAdd}
-              className="px-3.5 py-1.5 rounded-lg bg-[#23262d] hover:bg-[#00d6a5] hover:text-[#07110e] border border-white/10 text-white font-semibold flex items-center gap-1 cursor-pointer transition-colors"
+              className="px-3.5 py-1.5 rounded-lg bg-[#1C2230] hover:bg-[#6685FF] hover:text-[#070B16] border border-white/10 text-white font-semibold flex items-center gap-1 cursor-pointer transition-colors"
             >
               <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
               <span>Dodaj napis</span>
@@ -423,7 +423,7 @@ export function SubtitlesModal({
           </div>
 
           {draftLayers.length === 0 ? (
-            <div className="py-7 text-center text-zinc-500 rounded-xl bg-[#101114] border border-white/[0.06]">
+            <div className="py-7 text-center text-zinc-500 rounded-xl bg-[#0B0D12] border border-white/[0.06]">
               Brak napisów w projekcie. Kliknij „Generuj napisy z dźwięku (PL)” lub dodaj własny napis.
             </div>
           ) : (
@@ -431,10 +431,10 @@ export function SubtitlesModal({
               {draftLayers.map((layer) => (
                 <div
                   key={layer.id}
-                  className="p-2.5 rounded-xl bg-[#23262d] border border-white/[0.06] flex flex-col sm:flex-row sm:items-center gap-2"
+                  className="p-2.5 rounded-xl bg-[#1C2230] border border-white/[0.06] flex flex-col sm:flex-row sm:items-center gap-2"
                 >
                   <div className="flex items-center gap-1.5 shrink-0">
-                    <span className="text-[11px] font-mono tabular-nums text-[#43edc4]">
+                    <span className="text-[11px] font-mono tabular-nums text-[#91A8FF]">
                       {formatTimeSimple(layer.timelineStart)}–
                       {formatTimeSimple(layer.timelineStart + layer.duration)}
                     </span>
@@ -448,7 +448,7 @@ export function SubtitlesModal({
                         prev.map((l) => (l.id === layer.id ? { ...l, text: e.target.value } : l))
                       )
                     }
-                    className="flex-1 bg-[#101114] border border-white/[0.08] rounded-lg px-2.5 py-1.5 text-white focus:border-[#00d6a5] focus:outline-none"
+                    className="flex-1 bg-[#0B0D12] border border-white/[0.08] rounded-lg px-2.5 py-1.5 text-white focus:border-[#6685FF] focus:outline-none"
                   />
                   <button
                     type="button"
@@ -470,7 +470,7 @@ export function SubtitlesModal({
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-lg bg-[#23262d] text-zinc-300 cursor-pointer"
+            className="px-4 py-2 rounded-lg bg-[#1C2230] text-zinc-300 cursor-pointer"
           >
             Anuluj
           </button>
@@ -481,7 +481,7 @@ export function SubtitlesModal({
               toast.showSuccess(`Zapisano ${draftLayers.length} linii napisów na osi czasu.`);
               onClose();
             }}
-            className="px-5 py-2 rounded-lg bg-[#00d6a5] hover:bg-[#43edc4] text-[#07110e] font-bold flex items-center gap-1.5 cursor-pointer"
+            className="px-5 py-2 rounded-lg bg-[#6685FF] hover:bg-[#91A8FF] text-[#070B16] font-bold flex items-center gap-1.5 cursor-pointer"
           >
             <Check className="w-4 h-4" />
             <span>Zastosuj napisy</span>
@@ -629,10 +629,10 @@ export function AudioStudioModal({
             {BUILTIN_MUSIC_PRESETS.map((preset) => (
               <div
                 key={preset.id}
-                className="p-3 rounded-xl bg-[#23262d] border border-white/[0.08] flex items-center justify-between gap-3"
+                className="p-3 rounded-xl bg-[#1C2230] border border-white/[0.08] flex items-center justify-between gap-3"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <Music className="w-4 h-4 text-[#43edc4] shrink-0" />
+                  <Music className="w-4 h-4 text-[#91A8FF] shrink-0" />
                   <div className="min-w-0">
                     <p className="font-semibold text-white truncate">{preset.name}</p>
                     <p className="text-[11px] text-zinc-400 font-mono">
@@ -643,7 +643,7 @@ export function AudioStudioModal({
                 <button
                   type="button"
                   onClick={() => handleAddBuiltInTrack(preset)}
-                  className="px-3 py-1.5 rounded-lg bg-[#00d6a5] hover:bg-[#43edc4] text-[#07110e] font-bold cursor-pointer whitespace-nowrap"
+                  className="px-3 py-1.5 rounded-lg bg-[#6685FF] hover:bg-[#91A8FF] text-[#070B16] font-bold cursor-pointer whitespace-nowrap"
                 >
                   + Dodaj
                 </button>
@@ -657,14 +657,14 @@ export function AudioStudioModal({
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
-            className="p-4 rounded-xl bg-[#101114] hover:bg-[#23262d] border border-white/[0.08] flex flex-col items-center gap-2 text-center cursor-pointer transition-colors"
+            className="p-4 rounded-xl bg-[#0B0D12] hover:bg-[#1C2230] border border-white/[0.08] flex flex-col items-center gap-2 text-center cursor-pointer transition-colors"
           >
-            <Upload className="w-5 h-5 text-[#43edc4]" />
+            <Upload className="w-5 h-5 text-[#91A8FF]" />
             <span className="font-semibold text-white">Wgraj własny MP3 / WAV</span>
             <span className="text-[11px] text-zinc-400">Z dysku komputera lub telefonu</span>
           </button>
 
-          <div className="p-4 rounded-xl bg-[#101114] border border-white/[0.08] flex flex-col items-center justify-center gap-2 text-center">
+          <div className="p-4 rounded-xl bg-[#0B0D12] border border-white/[0.08] flex flex-col items-center justify-center gap-2 text-center">
             {isRecording ? (
               <>
                 <span className="font-mono text-sm font-bold text-rose-400">
@@ -724,14 +724,14 @@ export function TemplatesModal({
               onApplyTemplate(tpl);
               onClose();
             }}
-            className="text-left p-4 rounded-xl bg-[#23262d] hover:bg-[#2d323a] border border-white/[0.08] hover:border-[#00d6a5]/60 transition-colors space-y-2 cursor-pointer"
+            className="text-left p-4 rounded-xl bg-[#1C2230] hover:bg-[#283247] border border-white/[0.08] hover:border-[#6685FF]/60 transition-colors space-y-2 cursor-pointer"
           >
             <div className="flex items-center justify-between gap-2">
               <span className="text-sm font-bold text-white">{tpl.title}</span>
-              <Bookmark className="w-4 h-4 text-[#43edc4] shrink-0" />
+              <Bookmark className="w-4 h-4 text-[#91A8FF] shrink-0" />
             </div>
             <p className="text-zinc-400 leading-relaxed">{tpl.subtitle}</p>
-            <p className="font-mono text-[11px] text-[#43edc4] pt-1">
+            <p className="font-mono text-[11px] text-[#91A8FF] pt-1">
               {tpl.aspectRatio} · {tpl.fps} FPS · {COLOR_GRADE_PRESETS[tpl.colorPreset].name}
             </p>
           </button>
