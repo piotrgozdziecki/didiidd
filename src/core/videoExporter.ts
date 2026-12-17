@@ -309,8 +309,16 @@ export async function renderProjectToVideo(
     audioSources.forEach((source) => {
       try { source.stop(); } catch {}
     });
-    if (audioCtx) await audioCtx.close().catch(() => {});
     combinedTracks.forEach((track) => track.stop());
+    videoCache.forEach((video) => {
+      try {
+        video.pause();
+        video.removeAttribute('src');
+        video.load();
+      } catch {}
+    });
+    videoCache.clear();
+    imageCache.clear();
     throw new Error('Nie udało się uruchomić przechwytywania obrazu. Spróbuj niższej rozdzielczości lub innej przeglądarki.');
   }
   const activeVideoTrack = videoStream.getVideoTracks()[0] as
