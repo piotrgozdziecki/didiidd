@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { GoogleDriveUser } from '../../core/googleDriveAuth';
 import {
   Download,
@@ -39,7 +39,8 @@ import {
 import {
   googleSignIn,
   initAuth,
-  invalidateAccessToken
+  invalidateAccessToken,
+  loadGoogleIdentityScript
 } from '../../core/googleDriveAuth';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { useStudioToast } from '../common/ToastContext';
@@ -150,6 +151,9 @@ export function ExportView({
   // Google Drive export state (access token stored strictly in memory via googleDriveAuth)
   const [driveUser, setDriveUser] = useState<GoogleDriveUser | null>(null);
   const [driveToken, setDriveToken] = useState<string | null>(null);
+  const [isGoogleIdentityReady, setIsGoogleIdentityReady] = useState(false);
+  const [isGoogleIdentityLoading, setIsGoogleIdentityLoading] = useState(true);
+  const [googleIdentityError, setGoogleIdentityError] = useState<string | null>(null);
   const [isSigningInDrive, setIsSigningInDrive] = useState(false);
   const [isUploadingDrive, setIsUploadingDrive] = useState(false);
   const [driveUploadPct, setDriveUploadPct] = useState(0);
@@ -163,6 +167,24 @@ export function ExportView({
 
   const abortRef = useRef<AbortController | null>(null);
 
+  const prepareGoogleIdentity = useCallback(async () => {
+    setIsGoogleIdentityLoading(true);
+    setGoogleIdentityError(null);
+    try {
+      await loadGoogleIdentityScript();
+      setIsGoogleIdentityReady(true);
+    } catch (reason) {
+      setIsGoogleIdentityReady(false);
+      setGoogleIdentityError(
+        reason instanceof Error
+          ? reason.message
+          : 'Nie udało się załadować logowania Google. Sprawdź połączenie z internetem.'
+      );
+    } finally {
+      setIsGoogleIdentityLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     const unsubscribe = initAuth(
       (user, token) => {
@@ -174,8 +196,9 @@ export function ExportView({
         setDriveToken(null);
       }
     );
+    void prepareGoogleIdentity();
     return unsubscribe;
-  }, []);
+  }, [prepareGoogleIdentity]);
 
   const totalDuration = useMemo(
     () => getTotalTimelineDuration(project.timelineItems),
@@ -216,6 +239,12 @@ export function ExportView({
 
   const ensureDriveSession = async (): Promise<string | null> => {
     if (driveToken) return driveToken;
+    if (!isGoogleIdentityReady) {
+      toast.showError(
+        googleIdentityError || 'Logowanie Google jest jeszcze uruchamiane. Spróbuj ponownie za chwilę.'
+      );
+      return null;
+    }
     setIsSigningInDrive(true);
     try {
       const result = await googleSignIn();
@@ -595,13 +624,31 @@ export function ExportView({
                     <span className="truncate">Połączono z Dyskiem Google: {driveUser.email}</span>
                   </p>
                 )}
+                {!isGoogleIdentityReady && !driveToken && (
+                  <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] text-zinc-400">
+                    <span>
+                      {isGoogleIdentityLoading
+                        ? 'Ładowanie logowania Google...'
+                        : googleIdentityError || 'Logowanie Google jest niedostępne.'}
+                    </span>
+                    {!isGoogleIdentityLoading && (
+                      <button
+                        type="button"
+                        onClick={() => void prepareGoogleIdentity()}
+                        className="min-h-7 rounded-md border border-white/10 px-2 text-zinc-300 hover:bg-white/[0.05] hover:text-white cursor-pointer"
+                      >
+                        Ponów
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
                 <button
                   type="button"
                   onClick={() => void runExport(true)}
-                  disabled={isBusyAny}
+                  disabled={isBusyAny || (!driveToken && !isGoogleIdentityReady)}
                   className="px-4 py-3 min-h-[46px] rounded-xl border border-white/15 bg-[#202328] hover:bg-[#2A2D32] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
                 >
                   {isSigningInDrive || (isUploadingDrive && !uploadingItemId) ? (
@@ -657,7 +704,7 @@ export function ExportView({
                 ) : (
                   <button
                     type="button"
-                    disabled={isBusyAny}
+                    disabled={isBusyAny || (!driveToken && !isGoogleIdentityReady)}
                     onClick={() => void handleUploadExportItemToDrive(latestOutput)}
                     className="px-4 py-2.5 min-h-[42px] rounded-xl border border-white/15 bg-[#202328] hover:bg-[#2A2D32] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer disabled:opacity-50"
                   >
@@ -756,7 +803,7 @@ export function ExportView({
                       ) : (
                         <button
                           type="button"
-                          disabled={isBusyAny}
+                          disabled={isBusyAny || (!driveToken && !isGoogleIdentityReady)}
                           onClick={() => void handleUploadExportItemToDrive(item)}
                           className="px-2.5 py-1.5 rounded-lg bg-[#202328] hover:bg-[#2A2D32] text-zinc-200 flex items-center gap-1 cursor-pointer disabled:opacity-50"
                         >
