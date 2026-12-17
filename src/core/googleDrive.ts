@@ -5,32 +5,10 @@ import {
 } from './timelineEngine';
 import { urlRegistry } from './storage';
 
-const GOOGLE_IDENTITY_URL = 'https://accounts.google.com/gsi/client';
 const DRIVE_API = 'https://www.googleapis.com/drive/v3';
 const DRIVE_UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3';
-const DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
-const DRIVE_SCOPE = `openid email profile ${DRIVE_FILE_SCOPE}`;
-// Client IDs are public identifiers in browser OAuth flows; never place a client secret here.
-export const GOOGLE_OAUTH_CLIENT_ID =
-  import.meta.env?.VITE_GOOGLE_CLIENT_ID?.trim() ||
-  '779943838263-hpr8m4v4ft39r11eggcsv52evqtgbao8.apps.googleusercontent.com';
 const PROJECT_FORMAT = 'kapi-studio-drive-project';
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
-let googleScriptPromise: Promise<void> | null = null;
-
-export interface GoogleTokenResponse {
-  access_token?: string;
-  expires_in?: number;
-  scope?: string;
-  error?: string;
-  error_description?: string;
-}
-
-export interface GoogleIdentity {
-  email?: string;
-  name?: string;
-  picture?: string;
-}
 
 export interface GoogleDriveProject {
   id: string;
@@ -47,6 +25,11 @@ export interface DriveMediaFile {
   modifiedTime?: string;
   thumbnailLink?: string;
   webViewLink?: string;
+}
+
+export interface DriveMediaPage {
+  files: DriveMediaFile[];
+  nextPageToken?: string;
 }
 
 export class DriveApiError extends Error {
@@ -75,135 +58,33 @@ interface DriveListResponse {
   nextPageToken?: string;
 }
 
-interface DriveTokenClient {
-  requestAccessToken(options?: { prompt?: string }): void;
-}
-
-interface GoogleIdentityLibrary {
-  accounts: {
-    oauth2: {
-      initTokenClient(config: {
-        client_id: string;
-        scope: string;
-        include_granted_scopes?: boolean;
-        callback: (response: GoogleTokenResponse) => void;
-        error_callback?: (error: { type?: string; message?: string }) => void;
-      }): DriveTokenClient;
-      hasGrantedAllScopes?(response: GoogleTokenResponse, firstScope: string, ...restScopes: string[]): boolean;
-      revoke?(token: string, callback: () => void): void;
-    };
-  };
-}
-
-declare global {
-  interface Window {
-    google?: GoogleIdentityLibrary;
+function extractGoogleErrorMessage(body: string): string {
+  try {
+    const parsed = JSON.parse(body);
+    return parsed?.error?.message || body;
+  } catch {
+    return body;
   }
-}
-
-export function isGoogleDriveConfigured(): boolean {
-  return Boolean(GOOGLE_OAUTH_CLIENT_ID);
-}
-
-/** Checks the Drive file scope returned by Google before enabling Drive operations. */
-export function hasGoogleDriveFileScope(scope?: string): boolean {
-  return Boolean(scope?.split(/\s+/).includes(DRIVE_FILE_SCOPE));
-}
-
-export async function loadGoogleIdentityScript(): Promise<void> {
-  if (window.google?.accounts?.oauth2) return;
-
-  if (!googleScriptPromise) {
-    googleScriptPromise = new Promise<void>((resolve, reject) => {
-      const existing = document.querySelector<HTMLScriptElement>(
-        'script[data-kapi-google-identity="true"]'
-      );
-      const script = existing || document.createElement('script');
-
-      const onLoad = () => resolve();
-      const onError = () => {
-        script.remove();
-        reject(new Error('Nie udało się załadować logowania Google.'));
-      };
-      script.addEventListener('load', onLoad, { once: true });
-      script.addEventListener('error', onError, { once: true });
-
-      if (!existing) {
-        script.src = GOOGLE_IDENTITY_URL;
-        script.async = true;
-        script.defer = true;
-        script.dataset.kapiGoogleIdentity = 'true';
-        document.head.appendChild(script);
-      }
-    }).catch((error) => {
-      googleScriptPromise = null;
-      throw error;
-    });
-  }
-
-  await googleScriptPromise;
-  if (!window.google?.accounts?.oauth2) {
-    googleScriptPromise = null;
-    throw new Error('Biblioteka logowania Google nie jest dostępna w tej przeglądarce.');
-  }
-}
-
-export function requestGoogleDriveAccessToken(clientId: string): Promise<{
-  accessToken: string;
-  expiresAt: number;
-}> {
-  return new Promise((resolve, reject) => {
-    const oauth = window.google?.accounts?.oauth2;
-    if (!oauth) {
-      reject(new Error('Logowanie Google nie jest jeszcze gotowe. Zamknij okno i spróbuj ponownie.'));
-      return;
-    }
-
-    const client = oauth.initTokenClient({
-      client_id: clientId,
-      scope: DRIVE_SCOPE,
-      include_granted_scopes: true,
-      callback: (response) => {
-        if (response.error || !response.access_token) {
-          reject(new Error(response.error_description || response.error || 'Google nie przyznało dostępu do Dysku.'));
-          return;
-        }
-
-        const hasDrivePermission = oauth.hasGrantedAllScopes
-          ? oauth.hasGrantedAllScopes(response, DRIVE_FILE_SCOPE)
-          : hasGoogleDriveFileScope(response.scope);
-        if (!hasDrivePermission) {
-          reject(new Error('Nie przyznano uprawnienia Google Drive (drive.file). Zaloguj się ponownie i zaakceptuj dostęp do plików Kapi-Studio.'));
-          return;
-        }
-
-        const lifetime = Math.max(60, Number(response.expires_in) || 3600);
-        resolve({
-          accessToken: response.access_token,
-          expiresAt: Date.now() + lifetime * 1000 - 60_000
-        });
-      },
-      error_callback: (error) => {
-        reject(new Error(error.message || 'Nie udało się rozpocząć logowania Google.'));
-      }
-    });
-
-    // This call is made directly from the Connect button handler to preserve the popup gesture.
-    client.requestAccessToken();
-  });
-}
-
-export async function fetchGoogleIdentity(accessToken: string): Promise<GoogleIdentity> {
-  const response = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
-    headers: { Authorization: `Bearer ${accessToken}` }
-  });
-  if (!response.ok) throw new Error('Nie udało się pobrać informacji o koncie Google.');
-  return (await response.json()) as GoogleIdentity;
 }
 
 function googleErrorMessage(status: number, message: string): string {
   if (status === 401) return 'Sesja Google wygasła. Połącz konto ponownie.';
-  if (status === 403) return 'Google odmówiło dostępu. Sprawdź uprawnienia Drive API i zakres drive.file.';
+  if (status === 403) {
+    const detail = message.trim();
+    const lower = detail.toLowerCase();
+    if (/ratelimit|user.?rate.?limit|quota/.test(lower)) {
+      return 'Google ograniczyło liczbę operacji na Dysku. Odczekaj chwilę i spróbuj ponownie.';
+    }
+    if (/accessnotconfigured|has not been used|disabled/.test(lower)) {
+      return 'Google Drive API nie jest włączone w projekcie Google Cloud. Włącz usługę Google Drive API i spróbuj ponownie.';
+    }
+    if (/insufficient|scope|permission/.test(lower)) {
+      return 'Konto Google nie przyznało wymaganych uprawnień do Dysku. Odłącz konto i połącz je ponownie, akceptując prośbę o dostęp.';
+    }
+    return detail
+      ? `Google odmówiło dostępu do Dysku: ${detail}`
+      : 'Google odmówiło dostępu. Sprawdź uprawnienia konta i konfigurację Google Drive API.';
+  }
   if (status === 404) return 'Nie znaleziono pliku na Dysku Google.';
   if (status === 507) return 'Na Dysku Google może brakować miejsca.';
   return message || `Błąd Dysku Google (${status}).`;
@@ -225,13 +106,7 @@ async function driveJson<T>(
 
   if (!response.ok) {
     const body = await response.text().catch(() => '');
-    let message = body;
-    try {
-      const parsed = JSON.parse(body);
-      message = parsed?.error?.message || body;
-    } catch {
-      // Keep the text response for useful diagnostics.
-    }
+    const message = extractGoogleErrorMessage(body);
     throw new DriveApiError(response.status, googleErrorMessage(response.status, message));
   }
 
@@ -247,7 +122,10 @@ async function driveBlob(fileId: string, accessToken: string): Promise<Blob> {
 
   if (!response.ok) {
     const body = await response.text().catch(() => '');
-    throw new DriveApiError(response.status, googleErrorMessage(response.status, body));
+    throw new DriveApiError(
+      response.status,
+      googleErrorMessage(response.status, extractGoogleErrorMessage(body))
+    );
   }
   return response.blob();
 }
@@ -409,7 +287,10 @@ async function uploadDriveFile(
     });
     if (!sessionResponse.ok) {
       const body = await sessionResponse.text().catch(() => '');
-      throw new Error(googleErrorMessage(sessionResponse.status, body));
+      throw new DriveApiError(
+        sessionResponse.status,
+        googleErrorMessage(sessionResponse.status, extractGoogleErrorMessage(body))
+      );
     }
     const uploadUrl = sessionResponse.headers.get('Location');
     if (!uploadUrl) throw new Error('Google Drive nie zwrócił adresu sesji przesyłania pliku.');
@@ -422,7 +303,10 @@ async function uploadDriveFile(
     });
     if (!uploadResponse.ok) {
       const body = await uploadResponse.text().catch(() => '');
-      throw new Error(googleErrorMessage(uploadResponse.status, body));
+      throw new DriveApiError(
+        uploadResponse.status,
+        googleErrorMessage(uploadResponse.status, extractGoogleErrorMessage(body))
+      );
     }
     return (await uploadResponse.json()) as DriveFile;
   }
@@ -443,13 +327,10 @@ async function uploadDriveFile(
 
   if (!response.ok) {
     const body = await response.text().catch(() => '');
-    let message = body;
-    try {
-      message = JSON.parse(body)?.error?.message || body;
-    } catch {
-      // Keep raw message.
-    }
-    throw new Error(googleErrorMessage(response.status, message));
+    throw new DriveApiError(
+      response.status,
+      googleErrorMessage(response.status, extractGoogleErrorMessage(body))
+    );
   }
   return (await response.json()) as DriveFile;
 }
@@ -500,8 +381,9 @@ export async function trashDriveProject(folderId: string, accessToken: string): 
 
 export async function listDriveMediaFiles(
   accessToken: string,
-  searchQuery = ''
-): Promise<DriveMediaFile[]> {
+  searchQuery = '',
+  pageToken?: string
+): Promise<DriveMediaPage> {
   const mediaFilter =
     "trashed = false and (mimeType contains 'video/' or mimeType contains 'image/' or mimeType contains 'audio/')";
   const cleaned = searchQuery.trim().replace(/['\\]/g, ' ').trim();
@@ -513,19 +395,23 @@ export async function listDriveMediaFiles(
     q: query,
     pageSize: '40',
     orderBy: 'modifiedTime desc',
-    fields: 'files(id,name,mimeType,size,modifiedTime,thumbnailLink,webViewLink)'
+    fields: 'nextPageToken,files(id,name,mimeType,size,modifiedTime,thumbnailLink,webViewLink)'
   });
+  if (pageToken) params.set('pageToken', pageToken);
 
   const result = await driveJson<DriveListResponse>(`/files?${params.toString()}`, accessToken);
-  return (result.files || []).map((file) => ({
-    id: file.id,
-    name: file.name,
-    mimeType: file.mimeType || 'application/octet-stream',
-    sizeBytes: Number(file.size || 0),
-    modifiedTime: file.modifiedTime,
-    thumbnailLink: file.thumbnailLink,
-    webViewLink: file.webViewLink
-  }));
+  return {
+    files: (result.files || []).map((file) => ({
+      id: file.id,
+      name: file.name,
+      mimeType: file.mimeType || 'application/octet-stream',
+      sizeBytes: Number(file.size || 0),
+      modifiedTime: file.modifiedTime,
+      thumbnailLink: file.thumbnailLink,
+      webViewLink: file.webViewLink
+    })),
+    nextPageToken: result.nextPageToken
+  };
 }
 
 export async function downloadDriveMediaFile(
