@@ -71,7 +71,7 @@ export function SettingsView({
   const handleProtectLocalStorage = async () => {
     setIsRequestingPersistence(true);
     try {
-      const granted = await requestPersistentStorage();
+      const granted = await requestPersistentStorage(true);
       const info = await getBrowserStorageInfo();
       setBrowserStorageInfo(info);
       if (granted || info.persistent) {
