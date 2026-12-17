@@ -248,17 +248,17 @@ export function ExportView({
                   onClick={() => applyPreset(preset)}
                   className={`p-3.5 rounded-xl border text-left transition-colors cursor-pointer disabled:opacity-50 ${
                     isSelected
-                      ? 'bg-[#14b8a6]/15 border-[#14b8a6] text-white'
-                      : 'bg-[#13151a] border-white/[0.08] hover:border-white/20 text-zinc-200'
+                      ? 'bg-[#00d6a5]/15 border-[#00d6a5] text-white'
+                      : 'bg-[#191b20] border-white/[0.08] hover:border-white/20 text-zinc-200'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1 mb-1">
                     {preset.id === 'reels_9_16' ? (
-                      <Smartphone className="w-4 h-4 text-[#2dd4bf]" />
+                      <Smartphone className="w-4 h-4 text-[#43edc4]" />
                     ) : preset.id === 'master_4k' ? (
-                      <Sparkles className="w-4 h-4 text-[#2dd4bf]" />
+                      <Sparkles className="w-4 h-4 text-[#43edc4]" />
                     ) : (
-                      <Film className="w-4 h-4 text-[#2dd4bf]" />
+                      <Film className="w-4 h-4 text-[#43edc4]" />
                     )}
                   </div>
                   <div className="text-xs sm:text-sm font-semibold truncate">{preset.title}</div>
@@ -272,7 +272,7 @@ export function ExportView({
         </section>
 
         {/* Collapsible Advanced Options */}
-        <section className="rounded-2xl bg-[#13151a] border border-white/[0.08] overflow-hidden">
+        <section className="rounded-2xl bg-[#191b20] border border-white/[0.08] overflow-hidden">
           <button
             type="button"
             onClick={() => setShowAdvanced((s) => !s)}
@@ -297,7 +297,7 @@ export function ExportView({
                   id="exp-quality"
                   value={quality}
                   onChange={(e) => setQuality(e.target.value as ExportQuality)}
-                  className="w-full h-9 px-3 rounded-lg bg-[#0b0c0f] border border-white/10 text-white focus:border-[#14b8a6] focus:outline-none"
+                  className="w-full h-9 px-3 rounded-lg bg-[#101114] border border-white/10 text-white focus:border-[#00d6a5] focus:outline-none"
                 >
                   <option value="standard">Standardowy (mniejszy plik)</option>
                   <option value="high">Wysoki (zalecany na YouTube / Social)</option>
@@ -317,7 +317,7 @@ export function ExportView({
                     onUpdateSettings({ letterbox: lb });
                     setIncludeLetterbox(lb !== 'none');
                   }}
-                  className="w-full h-9 px-3 rounded-lg bg-[#0b0c0f] border border-white/10 text-white focus:border-[#14b8a6] focus:outline-none"
+                  className="w-full h-9 px-3 rounded-lg bg-[#101114] border border-white/10 text-white focus:border-[#00d6a5] focus:outline-none"
                 >
                   <option value="none">Brak pasów (pełny kadr)</option>
                   <option value="1.85:1">Kinowy 1.85:1 (subtelne pasy)</option>
@@ -335,7 +335,7 @@ export function ExportView({
                   value={project.settings.watermarkText}
                   placeholder="np. © Kapi-Studio"
                   onChange={(e) => onUpdateSettings({ watermarkText: e.target.value })}
-                  className="w-full h-9 px-3 rounded-lg bg-[#0b0c0f] border border-white/10 text-white placeholder:text-zinc-600 focus:border-[#14b8a6] focus:outline-none"
+                  className="w-full h-9 px-3 rounded-lg bg-[#101114] border border-white/10 text-white placeholder:text-zinc-600 focus:border-[#00d6a5] focus:outline-none"
                 />
               </div>
 
@@ -345,7 +345,7 @@ export function ExportView({
                     type="checkbox"
                     checked={includeSubtitles}
                     onChange={(e) => setIncludeSubtitles(e.target.checked)}
-                    className="accent-[#14b8a6] w-4 h-4 cursor-pointer"
+                    className="accent-[#00d6a5] w-4 h-4 cursor-pointer"
                   />
                   <span>Wypal napisy bezpośrednio w obrazie wideo</span>
                 </label>
@@ -355,7 +355,7 @@ export function ExportView({
         </section>
 
         {/* Single Primary Export CTA Card */}
-        <section className="rounded-2xl bg-[#13151a] border border-white/[0.08] p-5 sm:p-6 space-y-4">
+        <section className="rounded-2xl bg-[#191b20] border border-white/[0.08] p-5 sm:p-6 space-y-4">
           {project.timelineItems.length === 0 ? (
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
@@ -367,7 +367,7 @@ export function ExportView({
               <button
                 type="button"
                 onClick={onNavigateMontage}
-                className="px-4 py-2.5 rounded-xl bg-[#1a1d24] hover:bg-[#222630] border border-white/[0.08] text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
+                className="px-4 py-2.5 rounded-xl bg-[#23262d] hover:bg-[#2d323a] border border-white/[0.08] text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
               >
                 Wróć do montażu
               </button>
@@ -376,13 +376,13 @@ export function ExportView({
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-3">
                 <span className="text-sm font-semibold text-white">{statusLabel}</span>
-                <span className="text-sm font-mono tabular-nums font-bold text-[#2dd4bf]">
+                <span className="text-sm font-mono tabular-nums font-bold text-[#43edc4]">
                   {progressPct}%
                 </span>
               </div>
-              <div className="h-2.5 w-full rounded-full bg-[#0b0c0f] overflow-hidden">
+              <div className="h-2.5 w-full rounded-full bg-[#101114] overflow-hidden">
                 <div
-                  className="h-full bg-[#14b8a6] transition-all duration-150"
+                  className="h-full bg-[#00d6a5] transition-all duration-150"
                   style={{ width: `${progressPct}%` }}
                 />
               </div>
@@ -390,7 +390,7 @@ export function ExportView({
                 <button
                   type="button"
                   onClick={handleCancelExport}
-                  className="px-3.5 py-2 rounded-lg bg-[#1a1d24] hover:bg-rose-600/20 text-xs font-medium text-rose-300 flex items-center gap-1.5 cursor-pointer"
+                  className="px-3.5 py-2 rounded-lg bg-[#23262d] hover:bg-rose-600/20 text-xs font-medium text-rose-300 flex items-center gap-1.5 cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                   <span>Anuluj renderowanie</span>
@@ -410,7 +410,7 @@ export function ExportView({
               <button
                 type="button"
                 onClick={handleStartExport}
-                className="px-6 py-3 min-h-[46px] rounded-xl bg-[#14b8a6] hover:bg-[#2dd4bf] text-[#090a0d] text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                className="px-6 py-3 min-h-[46px] rounded-xl bg-[#00d6a5] hover:bg-[#43edc4] text-[#07110e] text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Download className="w-4 h-4 stroke-[2.5]" />
                 <span>Rozpocznij eksport</span>
@@ -421,7 +421,7 @@ export function ExportView({
 
         {/* Latest Rendered Output Preview & Download */}
         {latestOutput && (
-          <section className="rounded-2xl bg-[#13151a] border border-emerald-500/35 p-5 space-y-4 animate-fade-in">
+          <section className="rounded-2xl bg-[#191b20] border border-emerald-500/35 p-5 space-y-4 animate-fade-in">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
@@ -437,7 +437,7 @@ export function ExportView({
               <a
                 href={latestOutput.blobUrl}
                 download={latestOutput.fileName}
-                className="px-4 py-2.5 min-h-[42px] rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#090a0d] text-xs sm:text-sm font-bold flex items-center justify-center gap-2 whitespace-nowrap"
+                className="px-4 py-2.5 min-h-[42px] rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#07110e] text-xs sm:text-sm font-bold flex items-center justify-center gap-2 whitespace-nowrap"
               >
                 <Download className="w-4 h-4 stroke-[2.5]" />
                 <span>Pobierz wideo na dysk</span>
@@ -461,7 +461,7 @@ export function ExportView({
             <h2 className="text-sm font-semibold text-zinc-200">
               Historia eksportów w tej sesji ({exportHistory.length})
             </h2>
-            <div className="rounded-xl bg-[#13151a] border border-white/[0.08] divide-y divide-white/[0.06]">
+            <div className="rounded-xl bg-[#191b20] border border-white/[0.08] divide-y divide-white/[0.06]">
               {exportHistory.map((item) => (
                 <div
                   key={item.id}
@@ -477,15 +477,15 @@ export function ExportView({
                     <button
                       type="button"
                       onClick={() => setLatestOutput(item)}
-                      className="px-2.5 py-1.5 rounded-lg bg-[#1a1d24] hover:bg-[#222630] text-zinc-200 flex items-center gap-1 cursor-pointer"
+                      className="px-2.5 py-1.5 rounded-lg bg-[#23262d] hover:bg-[#2d323a] text-zinc-200 flex items-center gap-1 cursor-pointer"
                     >
-                      <Play className="w-3 h-3 text-[#2dd4bf]" />
+                      <Play className="w-3 h-3 text-[#43edc4]" />
                       <span>Podgląd</span>
                     </button>
                     <a
                       href={item.blobUrl}
                       download={item.fileName}
-                      className="px-2.5 py-1.5 rounded-lg bg-[#14b8a6]/15 hover:bg-[#14b8a6]/25 text-[#2dd4bf] font-semibold"
+                      className="px-2.5 py-1.5 rounded-lg bg-[#00d6a5]/15 hover:bg-[#00d6a5]/25 text-[#43edc4] font-semibold"
                     >
                       Pobierz
                     </a>
