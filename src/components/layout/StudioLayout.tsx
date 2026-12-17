@@ -14,10 +14,18 @@ import {
   Menu,
   X,
   Save,
-  Edit2
+  Edit2,
+  Cloud,
+  Smartphone,
+  Check
 } from 'lucide-react';
 
 export type StudioTab = 'montage' | 'media' | 'export' | 'settings';
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+}
 
 interface StudioLayoutProps {
   children: React.ReactNode;
@@ -35,6 +43,7 @@ interface StudioLayoutProps {
   onOpenSubtitles: () => void;
   onOpenAudioStudio: () => void;
   onOpenTemplates: () => void;
+  onOpenDrive: () => void;
 }
 
 const NAV_ITEMS: Array<{ id: StudioTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
@@ -59,16 +68,42 @@ export function StudioLayout({
   onRedo,
   onOpenSubtitles,
   onOpenAudioStudio,
-  onOpenTemplates
+  onOpenTemplates,
+  onOpenDrive
 }: StudioLayoutProps) {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
   const [isEditingName, setIsEditingName] = useState(false);
   const [draftName, setDraftName] = useState(projectName);
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [installHelpOpen, setInstallHelpOpen] = useState(false);
+  const [appInstalled, setAppInstalled] = useState(
+    typeof window !== 'undefined' &&
+      (window.matchMedia('(display-mode: standalone)').matches ||
+        Boolean((navigator as Navigator & { standalone?: boolean }).standalone))
+  );
 
   useEffect(() => {
     if (!isEditingName) setDraftName(projectName);
   }, [projectName, isEditingName]);
+
+  useEffect(() => {
+    const onBeforeInstall = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as BeforeInstallPromptEvent);
+    };
+    const onInstalled = () => {
+      setAppInstalled(true);
+      setInstallPrompt(null);
+      setInstallHelpOpen(false);
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -97,8 +132,24 @@ export function StudioLayout({
   const studioTools = [
     { id: 'subtitles', label: 'Napisy AI (PL)', icon: Sparkles, action: onOpenSubtitles },
     { id: 'audio', label: 'Studio audio', icon: Mic, action: onOpenAudioStudio },
-    { id: 'templates', label: 'Szablony', icon: Bookmark, action: onOpenTemplates }
+    { id: 'templates', label: 'Szablony', icon: Bookmark, action: onOpenTemplates },
+    { id: 'drive', label: 'Dysk Google', icon: Cloud, action: onOpenDrive }
   ];
+
+  const handleInstallApp = async () => {
+    if (appInstalled) return;
+    if (!installPrompt) {
+      setInstallHelpOpen(true);
+      return;
+    }
+    try {
+      await installPrompt.prompt();
+      const result = await installPrompt.userChoice;
+      if (result.outcome === 'accepted') setAppInstalled(true);
+    } finally {
+      setInstallPrompt(null);
+    }
+  };
 
   const saveLabel =
     saveStatus === 'saving'
@@ -347,7 +398,7 @@ export function StudioLayout({
 
           {/* Zone 2: Undo/Redo + Primary Export Action */}
           <div className="flex items-center gap-2 shrink-0">
-            <div className="flex items-center bg-[#1C2230] border border-white/[0.08] rounded-lg p-0.5">
+            <div className="hidden sm:flex items-center bg-[#1C2230] border border-white/[0.08] rounded-lg p-0.5">
               <button
                 type="button"
                 onClick={onUndo}
@@ -372,6 +423,25 @@ export function StudioLayout({
 
             <button
               type="button"
+              onClick={onOpenDrive}
+              aria-label="Otwórz Dysk Google"
+              title="Dysk Google"
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-[#1C2230] text-[#91A8FF] transition-colors hover:bg-[#283247] hover:text-white"
+            >
+              <Cloud className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={handleInstallApp}
+              aria-label={appInstalled ? 'Aplikacja zainstalowana' : 'Zainstaluj Kapi-Studio'}
+              title={appInstalled ? 'Aplikacja zainstalowana' : 'Zainstaluj Kapi-Studio'}
+              disabled={appInstalled}
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-[#1C2230] text-[#91A8FF] transition-colors hover:bg-[#283247] hover:text-white disabled:text-emerald-300"
+            >
+              {appInstalled ? <Check className="h-4 w-4" /> : <Smartphone className="h-4 w-4" />}
+            </button>
+            <button
+              type="button"
               onClick={onSaveNow}
               aria-label={saveLabel}
               title={saveLabel}
@@ -384,7 +454,7 @@ export function StudioLayout({
               <button
                 type="button"
                 onClick={() => onTabChange('export')}
-                className="hidden sm:flex items-center gap-1.5 px-3.5 h-8 rounded-lg bg-[#6685FF] hover:bg-[#91A8FF] text-[#070B16] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="hidden md:flex items-center gap-1.5 px-3.5 h-8 rounded-lg bg-[#6685FF] hover:bg-[#91A8FF] text-[#070B16] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Download className="w-3.5 h-3.5 stroke-[2.4]" />
                 <span>Eksportuj</span>
@@ -423,6 +493,46 @@ export function StudioLayout({
           );
         })}
       </nav>
+
+      {installHelpOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Instalacja Kapi-Studio"
+          className="fixed inset-0 z-[95] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          onClick={() => setInstallHelpOpen(false)}
+        >
+          <div
+            className="w-full max-w-md space-y-4 rounded-2xl border border-white/10 bg-[#141823] p-5 shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold text-white">Zainstaluj Kapi-Studio</h2>
+                <p className="mt-1 text-xs text-zinc-400">Aplikacja uruchomi się w osobnym oknie i zachowa lokalne projekty.</p>
+              </div>
+              <button type="button" onClick={() => setInstallHelpOpen(false)} aria-label="Zamknij" className="rounded-lg p-1.5 text-zinc-400 hover:bg-white/[0.06] hover:text-white">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-3 text-xs leading-relaxed text-zinc-300">
+              <div className="rounded-xl bg-[#0B0D12] p-3">
+                <p className="font-semibold text-white">Android / Chrome</p>
+                <p className="mt-1">Otwórz menu ⋮ przeglądarki i wybierz „Zainstaluj aplikację” lub „Dodaj do ekranu głównego”.</p>
+              </div>
+              <div className="rounded-xl bg-[#0B0D12] p-3">
+                <p className="font-semibold text-white">iPhone / iPad</p>
+                <p className="mt-1">Otwórz stronę w Safari, wybierz „Udostępnij”, a następnie „Do ekranu początkowego”.</p>
+              </div>
+              <div className="rounded-xl bg-[#0B0D12] p-3">
+                <p className="font-semibold text-white">Komputer / Chrome / Edge</p>
+                <p className="mt-1">Użyj ikony instalacji w pasku adresu lub wybierz instalację z menu przeglądarki.</p>
+              </div>
+            </div>
+            <button type="button" onClick={() => setInstallHelpOpen(false)} className="h-10 w-full rounded-lg bg-[#6685FF] text-xs font-bold text-white hover:bg-[#7895FF]">Gotowe</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
