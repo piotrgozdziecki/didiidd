@@ -225,6 +225,29 @@ export function SettingsView({
                 className="w-full accent-[#D5D8DE] cursor-pointer"
               />
             </div>
+
+            <div className="p-3 rounded-xl bg-[#090A0C] border border-white/[0.06] space-y-2">
+              <div className="flex justify-between gap-2">
+                <span className="font-semibold text-zinc-100">Poziom wyjściowy eksportu</span>
+                <span className="font-mono tabular-nums text-[#F2F3F5]">
+                  {Math.round((project.settings.masterVolume ?? 0.9) * 100)}%
+                </span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={Math.round((project.settings.masterVolume ?? 0.9) * 100)}
+                aria-label="Poziom wyjściowy dźwięku w eksporcie"
+                onChange={(e) =>
+                  onUpdateSettings({ masterVolume: parseInt(e.target.value, 10) / 100 })
+                }
+                className="w-full accent-[#D5D8DE] cursor-pointer"
+              />
+              <p className="text-[11px] leading-relaxed text-zinc-500">
+                Ten poziom jest stosowany podczas renderowania pliku wideo, niezależnie od głośności odsłuchu podglądu.
+              </p>
+            </div>
           </div>
         </section>
 
@@ -233,8 +256,9 @@ export function SettingsView({
           <div>
             <h2 className="text-sm font-bold text-white">Kopia zapasowa i przenoszenie</h2>
             <p className="text-xs text-zinc-400 mt-0.5">
-              Projekt zapisuje się automatycznie w pamięci przeglądarki (IndexedDB). Możesz też
-              wyeksportować pełną strukturę projektu jako plik JSON.
+              Projekt zapisuje się automatycznie w pamięci przeglądarki (IndexedDB). Plik JSON
+              przenosi układ, ustawienia i napisy, ale nie osadza plików wideo, zdjęć ani audio.
+              Pełną kopię materiałów źródłowych wykonaj przez Dysk Google.
             </p>
           </div>
 
@@ -253,7 +277,7 @@ export function SettingsView({
               className="px-4 py-2.5 min-h-[42px] rounded-xl bg-[#202328] hover:bg-[#2A2D32] border border-white/[0.08] text-xs sm:text-sm font-medium text-white flex items-center gap-2 cursor-pointer"
             >
               <Download className="w-4 h-4 text-[#F2F3F5]" />
-              <span>Zapisz kopię (.json)</span>
+              <span>Zapisz strukturę (.json)</span>
             </button>
 
             <button
@@ -262,7 +286,7 @@ export function SettingsView({
               className="px-4 py-2.5 min-h-[42px] rounded-xl bg-[#202328] hover:bg-[#2A2D32] border border-white/[0.08] text-xs sm:text-sm font-medium text-white flex items-center gap-2 cursor-pointer"
             >
               <Upload className="w-4 h-4 text-[#F2F3F5]" />
-              <span>Wczytaj projekt (.json)</span>
+              <span>Wczytaj strukturę (.json)</span>
             </button>
           </div>
         </section>
