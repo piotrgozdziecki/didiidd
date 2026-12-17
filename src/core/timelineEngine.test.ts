@@ -10,6 +10,7 @@ import {
   editAudioTrackInTimeline,
   exportSubtitlesToSrt,
   findAudioSourceClip,
+  getAudioTrackFadeGain,
   getResolutionDimensions,
   parseSrtToTextLayers,
   rehydrateMediaRefs,
@@ -136,6 +137,33 @@ test('trimTimelineItemAtEdge respects speed, media bounds, and the minimum durat
     sourceEnd: 0.2,
     duration: 0.2
   });
+});
+
+test('audio fade envelope is identical at preview/export boundaries and honors short clips', () => {
+  const track: AudioTrackItem = {
+    id: 'fade-audio',
+    name: 'music.wav',
+    trackType: 'music',
+    objectUrl: '',
+    duration: 10,
+    timelineStart: 0,
+    volume: 1,
+    fadeIn: 2,
+    fadeOut: 2,
+    muted: false
+  };
+
+  assert.equal(getAudioTrackFadeGain(track, -0.1), 0);
+  assert.equal(getAudioTrackFadeGain(track, 0), 0);
+  assert.equal(getAudioTrackFadeGain(track, 1), 0.5);
+  assert.equal(getAudioTrackFadeGain(track, 5), 1);
+  assert.equal(getAudioTrackFadeGain(track, 9), 0.5);
+  assert.equal(getAudioTrackFadeGain(track, 10), 0);
+
+  const shortTrack = { ...track, duration: 1, fadeIn: 2, fadeOut: 2 };
+  assert.equal(getAudioTrackFadeGain(shortTrack, 0.2), 0.5);
+  assert.equal(getAudioTrackFadeGain(shortTrack, 0.5), 1);
+  assert.equal(getAudioTrackFadeGain(shortTrack, 0.8), 0.5);
 });
 
 test('editAudioTrackInTimeline clamps movement and preserves source duration while trimming', () => {
