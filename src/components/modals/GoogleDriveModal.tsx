@@ -34,6 +34,7 @@ import {
   googleSignIn,
   initAuth,
   invalidateAccessToken,
+  loadGoogleIdentityScript,
   logout
 } from '../../core/googleDriveAuth';
 import { ConfirmModal } from '../common/ConfirmModal';
@@ -72,11 +73,13 @@ function formatFileSize(bytes: number): string {
 function GoogleSignInButton({
   onClick,
   disabled,
-  loading
+  loading,
+  loadingText
 }: {
   onClick: () => void;
   disabled: boolean;
   loading: boolean;
+  loadingText?: string;
 }) {
   return (
     <button
@@ -114,7 +117,7 @@ function GoogleSignInButton({
           </svg>
         </div>
         <span className="gsi-material-button-contents">
-          {loading ? 'Łączenie...' : 'Sign in with Google'}
+          {loading ? (loadingText || 'Łączenie...') : 'Sign in with Google'}
         </span>
         <span style={{ display: 'none' }}>Sign in with Google</span>
       </div>
@@ -134,6 +137,8 @@ export function GoogleDriveModal({
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<GoogleDriveUser | null>(null);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [isGoogleIdentityReady, setIsGoogleIdentityReady] = useState(false);
+  const [isGoogleIdentityLoading, setIsGoogleIdentityLoading] = useState(true);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
 
   const [sectionTab, setSectionTab] = useState<DriveSectionTab>('projects');
@@ -168,6 +173,28 @@ export function GoogleDriveModal({
     );
     return unsubscribe;
   }, []);
+
+  const prepareGoogleIdentity = useCallback(async () => {
+    setIsGoogleIdentityLoading(true);
+    setAuthNotice(null);
+    try {
+      await loadGoogleIdentityScript();
+      setIsGoogleIdentityReady(true);
+    } catch (reason) {
+      setIsGoogleIdentityReady(false);
+      setAuthNotice(
+        reason instanceof Error
+          ? reason.message
+          : 'Nie udało się załadować logowania Google. Sprawdź połączenie z internetem.'
+      );
+    } finally {
+      setIsGoogleIdentityLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isOpen) void prepareGoogleIdentity();
+  }, [isOpen, prepareGoogleIdentity]);
 
   const handleApiError = useCallback((reason: unknown, fallbackMessage: string) => {
     if (reason instanceof DriveApiError && reason.status === 401) {
@@ -234,6 +261,10 @@ export function GoogleDriveModal({
   }, [isOpen, needsAuth, token, sectionTab, fetchProjects, fetchMedia, handleApiError]);
 
   const handleLogin = async () => {
+    if (!isGoogleIdentityReady) {
+      setAuthNotice('Logowanie Google nie jest jeszcze gotowe. Spróbuj ponownie za chwilę.');
+      return;
+    }
     setIsLoggingIn(true);
     setAuthNotice(null);
     setError('');
@@ -488,8 +519,9 @@ export function GoogleDriveModal({
               <div className="flex justify-center pt-1">
                 <GoogleSignInButton
                   onClick={handleLogin}
-                  disabled={isLoggingIn}
-                  loading={isLoggingIn}
+                  disabled={isLoggingIn || isGoogleIdentityLoading || !isGoogleIdentityReady}
+                  loading={isLoggingIn || isGoogleIdentityLoading}
+                  loadingText={isGoogleIdentityLoading ? 'Ładowanie Google...' : 'Łączenie...'}
                 />
               </div>
 
@@ -501,6 +533,15 @@ export function GoogleDriveModal({
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                   <span>{authNotice}</span>
                 </div>
+              )}
+              {!isGoogleIdentityReady && !isGoogleIdentityLoading && (
+                <button
+                  type="button"
+                  onClick={() => void prepareGoogleIdentity()}
+                  className="mx-auto min-h-9 rounded-lg border border-white/10 px-3 text-xs font-medium text-zinc-300 hover:bg-white/[0.05] hover:text-white cursor-pointer"
+                >
+                  Ponów ładowanie logowania Google
+                </button>
               )}
             </section>
           ) : (
