@@ -556,7 +556,7 @@ export async function renderProjectToVideo(
         ctx.fill();
 
         if (sub.style === 'karaoke') {
-          ctx.strokeStyle = 'rgba(45, 212, 191, 0.65)';
+          ctx.strokeStyle = 'rgba(213, 216, 222, 0.65)';
           ctx.lineWidth = 2;
           ctx.stroke();
         }
