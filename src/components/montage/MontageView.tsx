@@ -39,6 +39,7 @@ import {
   editAudioTrackInTimeline,
   formatTimePrecise,
   formatTimeSimple,
+  getAudioTrackFadeGain,
   getTotalTimelineDuration,
   resequenceTimelineItems,
   trimTimelineItemAtEdge,
@@ -407,8 +408,11 @@ export function MontageView({
           ? Math.max(0.2, 1 - project.settings.duckingIntensity / 120)
           : 1;
 
+      const fadeGain = getAudioTrackFadeGain(track, trackTime);
       el.muted = isMuted || track.muted;
-      el.volume = el.muted ? 0 : Math.max(0, Math.min(1, volume * track.volume * duckFactor));
+      el.volume = el.muted
+        ? 0
+        : Math.max(0, Math.min(1, volume * track.volume * duckFactor * fadeGain));
 
       if (isPlaying && inRange) {
         if (Math.abs(el.currentTime - trackTime) > 0.55) {

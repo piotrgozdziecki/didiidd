@@ -106,12 +106,18 @@ export function ExportView({
   onNavigateMontage
 }: ExportViewProps) {
   const toast = useStudioToast();
-  const [selectedPreset, setSelectedPreset] = useState<PresetId>(
-    project.settings.aspectRatio === '9:16' ? 'reels_9_16' : 'balanced_1080'
-  );
   const [resolution, setResolution] = useState<ExportResolution>(project.settings.targetResolution);
   const [fps, setFps] = useState<24 | 30 | 60>(project.settings.targetFps);
-  const [quality, setQuality] = useState<ExportQuality>('high');
+  const [quality, setQuality] = useState<ExportQuality>(
+    project.settings.targetResolution === '4k' ? 'maximum' : 'high'
+  );
+  const selectedPreset = EXPORT_PRESETS.find(
+    (preset) =>
+      preset.resolution === resolution &&
+      preset.fps === fps &&
+      preset.quality === quality &&
+      (!preset.aspectRatio || preset.aspectRatio === project.settings.aspectRatio)
+  )?.id ?? null;
   const [includeSubtitles, setIncludeSubtitles] = useState(true);
   const [includeLetterbox, setIncludeLetterbox] = useState(project.settings.letterbox !== 'none');
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -136,12 +142,17 @@ export function ExportView({
   );
 
   const estimatedMb = useMemo(() => {
-    const mbps = quality === 'maximum' ? 12 : quality === 'high' ? 6.5 : 3.5;
-    return Math.max(0.4, (totalDuration * mbps) / 8);
-  }, [totalDuration, quality]);
+    const baseBitrateMbps: Record<ExportQuality, number> = {
+      standard: 4,
+      high: 8,
+      maximum: 16
+    };
+    const pixelScale = Math.max(1, (dims.width * dims.height) / (1920 * 1080));
+    const targetBitrateMbps = Math.min(48, baseBitrateMbps[quality] * Math.min(3, pixelScale));
+    return Math.max(0.4, (totalDuration * targetBitrateMbps) / 8);
+  }, [totalDuration, quality, dims.width, dims.height]);
 
   const applyPreset = (preset: (typeof EXPORT_PRESETS)[number]) => {
-    setSelectedPreset(preset.id);
     setResolution(preset.resolution);
     setFps(preset.fps);
     setQuality(preset.quality);
@@ -433,7 +444,7 @@ export function ExportView({
                 <div>
                   <p className="text-sm font-bold text-white">{latestOutput.fileName}</p>
                   <p className="text-xs text-zinc-400 font-mono tabular-nums">
-                    {latestOutput.resolutionLabel} · {latestOutput.fps} FPS ·{' '}
+                    {latestOutput.resolutionLabel} · cel {latestOutput.fps} FPS ·{' '}
                     {formatSize(latestOutput.sizeBytes)} · {latestOutput.createdAt}
                   </p>
                 </div>
@@ -464,7 +475,7 @@ export function ExportView({
         {exportHistory.length > 1 && (
           <section className="space-y-2.5">
             <h2 className="text-sm font-semibold text-zinc-200">
-              Historia eksportów w tej sesji ({exportHistory.length})
+              Historia ostatnich eksportów ({exportHistory.length})
             </h2>
             <div className="rounded-xl bg-[#15171B] border border-white/[0.08] divide-y divide-white/[0.06]">
               {exportHistory.map((item) => (

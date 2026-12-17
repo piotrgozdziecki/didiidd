@@ -31,7 +31,7 @@ import { studioStorage, urlRegistry } from '../core/storage';
 
 export function useProject() {
   const [project, setProject] = useState<ProjectState>(() => createDemoProject());
-  const [saveStatus, setSaveStatus] = useState<'saved' | 'saving' | 'unsaved'>('saved');
+  const [saveStatus, setSaveStatus] = useState<'saved' | 'saving' | 'unsaved' | 'error'>('saved');
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
   const [isHydrated, setIsHydrated] = useState(false);
 
@@ -261,7 +261,7 @@ export function useProject() {
       setSaveStatus('saved');
       return true;
     } catch {
-      setSaveStatus('unsaved');
+      setSaveStatus('error');
       return false;
     }
   }, [project]);

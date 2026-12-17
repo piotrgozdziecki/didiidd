@@ -522,7 +522,7 @@ export function AudioStudioModal({
     try {
       const duration = await probeAudioDuration(objectUrl);
       const id = `music_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-      await studioStorage.saveMediaBlob(id, file).catch(() => {});
+      await studioStorage.saveMediaBlob(id, file);
       onAddAudioTrack({
         id,
         name: file.name,
@@ -591,7 +591,15 @@ export function AudioStudioModal({
           type: blob.type || 'audio/webm'
         });
         const objectUrl = urlRegistry.create(file);
-        await studioStorage.saveMediaBlob(id, file).catch(() => {});
+        try {
+          await studioStorage.saveMediaBlob(id, file);
+        } catch (reason) {
+          urlRegistry.release(objectUrl);
+          toast.showError(
+            reason instanceof Error ? reason.message : 'Nie udało się trwale zapisać nagrania.'
+          );
+          return;
+        }
         onAddAudioTrack({
           id,
           name: `Lektor (${duration}s)`,
