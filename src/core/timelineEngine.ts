@@ -90,6 +90,7 @@ export const DEFAULT_PROJECT_SETTINGS: ProjectSettings = {
   audioDucking: true,
   duckingIntensity: 65,
   masterVolume: 0.9,
+  previewVolume: 0.9,
   watermarkText: ''
 };
 

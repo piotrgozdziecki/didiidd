@@ -1,4 +1,4 @@
-export const CURRENT_PROJECT_SCHEMA_VERSION = 2;
+export const CURRENT_PROJECT_SCHEMA_VERSION = 3;
 
 export type MediaType = 'video' | 'image' | 'audio';
 export type AspectRatioMode = '16:9' | '9:16' | '1:1' | '4:3';
@@ -138,7 +138,8 @@ export interface ProjectSettings {
   letterbox: LetterboxMode;
   audioDucking: boolean;
   duckingIntensity: number; // 0..100
-  masterVolume: number;     // 0..1
+  masterVolume: number;     // 0..1, export mix
+  previewVolume: number;    // 0..1, editor monitoring only
   watermarkText: string;
 }
 

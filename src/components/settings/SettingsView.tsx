@@ -285,6 +285,28 @@ export function SettingsView({
 
             <div className="p-3 rounded-xl bg-[#090A0C] border border-white/[0.06] space-y-2">
               <div className="flex justify-between gap-2">
+                <span className="font-semibold text-zinc-100">Głośność odsłuchu podglądu</span>
+                <span className="font-mono tabular-nums text-[#F2F3F5]">
+                  {Math.round((project.settings.previewVolume ?? 0.9) * 100)}%
+                </span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={Math.round((project.settings.previewVolume ?? 0.9) * 100)}
+                aria-label="Głośność odsłuchu podglądu"
+                onChange={(e) =>
+                  onUpdateSettings({ previewVolume: parseInt(e.target.value, 10) / 100 })
+                }
+                className="w-full accent-[#D5D8DE] cursor-pointer"
+              />
+              <p className="text-[11px] leading-relaxed text-zinc-500">
+                Wpływa wyłącznie na odsłuch w edytorze. Nie zmienia głośności gotowego filmu.
+              </p>
+            </div>
+            <div className="p-3 rounded-xl bg-[#090A0C] border border-white/[0.06] space-y-2">
+              <div className="flex justify-between gap-2">
                 <span className="font-semibold text-zinc-100">Poziom wyjściowy eksportu</span>
                 <span className="font-mono tabular-nums text-[#F2F3F5]">
                   {Math.round((project.settings.masterVolume ?? 0.9) * 100)}%
@@ -302,7 +324,7 @@ export function SettingsView({
                 className="w-full accent-[#D5D8DE] cursor-pointer"
               />
               <p className="text-[11px] leading-relaxed text-zinc-500">
-                Ten poziom jest stosowany podczas renderowania pliku wideo, niezależnie od głośności odsłuchu podglądu.
+                Ten poziom wpływa wyłącznie na miks dźwięku w renderowanym pliku wideo.
               </p>
             </div>
           </div>
