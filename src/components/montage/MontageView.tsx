@@ -72,7 +72,7 @@ interface MontageViewProps {
   onOpenAudioStudio: () => void;
 }
 
-type MobileDockTab = 'timeline' | 'inspector' | 'resources';
+type MobileDockTab = 'preview' | 'timeline' | 'inspector' | 'resources';
 
 interface TrimDragState {
   item: TimelineItem;
@@ -1332,7 +1332,7 @@ export function MontageView({
       />
 
       {/* TOP AREA: Desktop 3-Column / Mobile Sticky Player */}
-      <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-2 overflow-hidden">
+      <div className={`flex-1 min-h-0 ${mobileDockTab === 'inspector' || mobileDockTab === 'resources' ? 'hidden' : 'flex'} lg:flex flex-col lg:flex-row gap-2 overflow-hidden`}>
         <div className="hidden lg:block w-[220px] 2xl:w-[260px] shrink-0 h-full overflow-hidden">
           {resourceNode}
         </div>
@@ -1781,39 +1781,46 @@ export function MontageView({
         </div>
       )}
 
-      {/* MOBILE TABBED WORKSPACE DOCK (< md) */}
-      <div className="lg:hidden flex flex-col gap-1.5 shrink-0 mobile-workspace-dock max-h-[44dvh]">
-        <div className="grid grid-cols-3 gap-1 bg-[#141823] p-1 rounded-xl border border-white/[0.08] shrink-0">
+      {/* Mobile workspace modes: full-screen preview, timeline, clip inspector or media. */}
+      <div className={`lg:hidden flex flex-col gap-1.5 mobile-workspace-dock ${
+        mobileDockTab === 'timeline' ? 'shrink-0 max-h-[46dvh]' :
+        mobileDockTab === 'preview' ? 'shrink-0' : 'flex-1 min-h-0'
+      }`}>
+        <div className="grid grid-cols-4 gap-1 bg-[#15171B] p-1 rounded-xl border border-white/[0.08] shrink-0">
           {(
             [
+              { id: 'preview', label: 'Podgląd', icon: Play },
               { id: 'timeline', label: 'Oś czasu', icon: Layers },
-              { id: 'inspector', label: 'Edytuj klip', icon: Sliders },
-              { id: 'resources', label: 'Zasoby i filtry', icon: Palette }
+              { id: 'inspector', label: 'Klip', icon: Sliders },
+              { id: 'resources', label: 'Media', icon: Palette }
             ] as const
-          ).map((t) => {
-            const Icon = t.icon;
-            const active = mobileDockTab === t.id;
+          ).map((tab) => {
+            const Icon = tab.icon;
+            const active = mobileDockTab === tab.id;
             return (
               <button
-                key={t.id}
+                key={tab.id}
                 type="button"
-                onClick={() => setMobileDockTab(t.id)}
-                className={`min-h-[38px] px-2 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
-                  active ? 'bg-[#6685FF] text-[#070B16] font-bold' : 'text-zinc-400 hover:text-white'
+                onClick={() => setMobileDockTab(tab.id)}
+                aria-pressed={active}
+                className={`min-h-[44px] px-1.5 rounded-lg text-[11px] font-medium flex flex-col items-center justify-center gap-1 cursor-pointer whitespace-nowrap transition-colors ${
+                  active ? 'bg-[#D5D8DE] text-[#08090B] font-bold' : 'text-zinc-400 hover:text-white'
                 }`}
               >
-                <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate dock-tab-label">{t.label === 'Zasoby i filtry' ? 'Biblioteka' : t.label === 'Edytuj klip' ? 'Inspektor' : t.label}</span>
+                <Icon className="w-4 h-4 shrink-0" />
+                <span className="truncate dock-tab-label">{tab.label}</span>
               </button>
             );
           })}
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar">
-          {mobileDockTab === 'timeline' && timelineNode}
-          {mobileDockTab === 'inspector' && <div className="h-[250px]">{inspectorNode}</div>}
-          {mobileDockTab === 'resources' && <div className="h-[250px]">{resourceNode}</div>}
-        </div>
+        {mobileDockTab !== 'preview' && (
+          <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar">
+            {mobileDockTab === 'timeline' && timelineNode}
+            {mobileDockTab === 'inspector' && <div className="h-full min-h-[220px]">{inspectorNode}</div>}
+            {mobileDockTab === 'resources' && <div className="h-full min-h-[220px]">{resourceNode}</div>}
+          </div>
+        )}
       </div>
 
       {/* DESKTOP TIMELINE (md+) */}
