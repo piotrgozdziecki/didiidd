@@ -60,6 +60,13 @@ export const googleSignIn = async (): Promise<{ user: User; accessToken: string 
     cachedAccessToken = credential.accessToken;
     return { user: result.user, accessToken: cachedAccessToken };
   } catch (error) {
+    if (error instanceof FirebaseError && error.code === 'auth/unauthorized-domain') {
+      const hostname =
+        typeof window !== 'undefined' ? window.location.hostname : 'tej domenie';
+      throw new Error(
+        `Domena "${hostname}" nie jest dodana do autoryzowanych domen Firebase. W Firebase Console otwórz Authentication → Settings → Authorized domains i dodaj ${hostname}.`
+      );
+    }
     if (error instanceof FirebaseError && error.code === 'auth/invalid-credential') {
       throw new Error(
         'Nieprawidłowa konfiguracja logowania Google w Firebase. Administrator musi sprawdzić Client ID i Client Secret dostawcy Google w Firebase Authentication.'
