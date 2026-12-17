@@ -29,8 +29,10 @@ import {
 import { createDemoProject, createEmptyProject } from '../core/demoProject';
 import { studioStorage, urlRegistry } from '../core/storage';
 import { collectProjectMediaBlobs } from '../core/projectMediaPersistence';
+import { useStudioToast } from '../components/common/ToastContext';
 
 export function useProject() {
+  const { showError } = useStudioToast();
   const [project, setProject] = useState<ProjectState>(() => createDemoProject());
   const [saveStatus, setSaveStatus] = useState<'saved' | 'saving' | 'unsaved' | 'error'>('saved');
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
@@ -203,12 +205,22 @@ export function useProject() {
           }
         }
       }
+    }).catch((reason) => {
+      if (!active) return;
+      console.error('Kapi-Studio could not restore the local project:', reason);
+      setSaveStatus('error');
+      showError(
+        reason instanceof Error
+          ? reason.message
+          : 'Nie udało się odczytać lokalnego projektu. Nie zapisano projektu demonstracyjnego.'
+      );
+    }).finally(() => {
       if (active) setIsHydrated(true);
     });
     return () => {
       active = false;
     };
-  }, [cacheLiveRefs]);
+  }, [cacheLiveRefs, showError]);
 
   const commitState = useCallback(
     (updater: (prev: ProjectState) => ProjectState) => {
