@@ -407,7 +407,16 @@ export function StudioApp() {
           <ExportView
             project={project}
             exportHistory={exportHistory}
-            onExportComplete={(item) => setExportHistory((prev) => [item, ...prev])}
+            onExportComplete={(item) => setExportHistory((prev) => {
+              const next = [item, ...prev].slice(0, 5);
+              const retainedUrls = new Set(next.map((entry) => entry.blobUrl));
+              prev.forEach((entry) => {
+                if (!retainedUrls.has(entry.blobUrl)) {
+                  URL.revokeObjectURL(entry.blobUrl);
+                }
+              });
+              return next;
+            })}
             onUpdateSettings={updateSettings}
             onNavigateMontage={() => setActiveTab('montage')}
           />
