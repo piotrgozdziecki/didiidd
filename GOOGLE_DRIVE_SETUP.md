@@ -4,7 +4,7 @@
 
 Widoki Dysku i eksportu używają Firebase Authentication: GoogleAuthProvider oraz signInWithPopup() w src/core/googleDriveAuth.ts. Token Google Drive jest pobierany z poświadczenia Firebase i przechowywany wyłącznie w pamięci bieżącej sesji.
 
-To nie jest obecnie bezpośrednie logowanie Google Identity Services (GIS). W src/core/googleDrive.ts znajdują się pomocnicze funkcje GIS, ale widoki aplikacji ich nie wywołują. Nie należy konfigurować aktywnego logowania tak, jakby przycisk korzystał z initTokenClient().
+Pomocniczy, nieużywany wariant Google Identity Services został usunięty z kodu, aby nie mieszać dwóch niezależnych konfiguracji OAuth. Okno Dysku i ekran eksportu korzystają ze wspólnej sesji Firebase Authentication. Po wygaśnięciu tokenu użytkownik łączy konto ponownie z poziomu aplikacji.
 
 Konfiguracja Firebase ma authDomain: kapi-kluska.firebaseapp.com. Ta domena obsługuje wewnętrzny popup/handler OAuth. Aplikacja nie potrzebuje własnego endpointu callback pod domeną Cloud Run.
 
@@ -68,7 +68,7 @@ Kod nie potrzebuje dodatkowych zakresów drive.activity, drive.appdata, drive.ap
 ## 5. Sekrety i zmienne środowiskowe
 
 - Nie umieszczaj OAuth client secret ani klucza GEMINI_API_KEY w kodzie przeglądarki, repozytorium lub zmiennych VITE_....
-- Aktywne logowanie Firebase nie korzysta z VITE_GOOGLE_CLIENT_ID. Zmienna ta jest używana wyłącznie przez pomocnicze funkcje GIS, które nie są obecnie podłączone do widoków logowania.
+- Aktywne logowanie Firebase nie wymaga zmiennej VITE_GOOGLE_CLIENT_ID. Nie umieszczaj Client Secret w zmiennej VITE_....
 - firebase-applet-config.json zawiera publiczną konfigurację klienta Firebase; nie jest miejscem na tajne klucze.
 - APP_URL określa adres wdrożenia i może służyć do linków/API, ale nie jest adresem callback OAuth.
 
