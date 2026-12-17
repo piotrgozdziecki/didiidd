@@ -76,7 +76,7 @@ export function SettingsView({
         </div>
 
         {/* Timeline & Canvas Defaults */}
-        <section className="rounded-2xl bg-[#191b20] border border-white/[0.08] p-5 space-y-4">
+        <section className="rounded-2xl bg-[#141823] border border-white/[0.08] p-5 space-y-4">
           <h2 className="text-sm font-bold text-white">Format i parametry osi czasu</h2>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
@@ -88,7 +88,7 @@ export function SettingsView({
                 id="set-aspect"
                 value={project.settings.aspectRatio}
                 onChange={(e) => onUpdateSettings({ aspectRatio: e.target.value as AspectRatioMode })}
-                className="w-full h-9 px-3 rounded-lg bg-[#101114] border border-white/10 text-white focus:border-[#00d6a5] focus:outline-none"
+                className="w-full h-9 px-3 rounded-lg bg-[#0B0D12] border border-white/10 text-white focus:border-[#6685FF] focus:outline-none"
               >
                 <option value="16:9">16:9 (YouTube / TV)</option>
                 <option value="9:16">9:16 (Reels / TikTok)</option>
@@ -107,7 +107,7 @@ export function SettingsView({
                 onChange={(e) =>
                   onUpdateSettings({ targetResolution: e.target.value as ExportResolution })
                 }
-                className="w-full h-9 px-3 rounded-lg bg-[#101114] border border-white/10 text-white focus:border-[#00d6a5] focus:outline-none"
+                className="w-full h-9 px-3 rounded-lg bg-[#0B0D12] border border-white/10 text-white focus:border-[#6685FF] focus:outline-none"
               >
                 <option value="720p">HD 720p</option>
                 <option value="1080p">Full HD 1080p</option>
@@ -126,7 +126,7 @@ export function SettingsView({
                 onChange={(e) =>
                   onUpdateSettings({ targetFps: parseInt(e.target.value, 10) as 24 | 30 | 60 })
                 }
-                className="w-full h-9 px-3 rounded-lg bg-[#101114] border border-white/10 text-white focus:border-[#00d6a5] focus:outline-none"
+                className="w-full h-9 px-3 rounded-lg bg-[#0B0D12] border border-white/10 text-white focus:border-[#6685FF] focus:outline-none"
               >
                 <option value={24}>24 FPS (Kinowy)</option>
                 <option value={30}>30 FPS (Standard)</option>
@@ -142,7 +142,7 @@ export function SettingsView({
                 id="set-fit"
                 value={project.settings.fitMode}
                 onChange={(e) => onUpdateSettings({ fitMode: e.target.value as FitMode })}
-                className="w-full h-9 px-3 rounded-lg bg-[#101114] border border-white/10 text-white focus:border-[#00d6a5] focus:outline-none"
+                className="w-full h-9 px-3 rounded-lg bg-[#0B0D12] border border-white/10 text-white focus:border-[#6685FF] focus:outline-none"
               >
                 <option value="fit">Dopasuj cały kadr</option>
                 <option value="fill">Wypełnij ekran</option>
@@ -160,7 +160,7 @@ export function SettingsView({
                 id="set-letterbox"
                 value={project.settings.letterbox}
                 onChange={(e) => onUpdateSettings({ letterbox: e.target.value as LetterboxMode })}
-                className="w-full h-9 px-3 rounded-lg bg-[#101114] border border-white/10 text-white focus:border-[#00d6a5] focus:outline-none"
+                className="w-full h-9 px-3 rounded-lg bg-[#0B0D12] border border-white/10 text-white focus:border-[#6685FF] focus:outline-none"
               >
                 <option value="none">Brak pasów (pełny kadr)</option>
                 <option value="1.85:1">Kinowy 1.85:1</option>
@@ -178,18 +178,18 @@ export function SettingsView({
                 value={project.settings.watermarkText}
                 placeholder="np. © Kapi-Studio"
                 onChange={(e) => onUpdateSettings({ watermarkText: e.target.value })}
-                className="w-full h-9 px-3 rounded-lg bg-[#101114] border border-white/10 text-white placeholder:text-zinc-600 focus:border-[#00d6a5] focus:outline-none"
+                className="w-full h-9 px-3 rounded-lg bg-[#0B0D12] border border-white/10 text-white placeholder:text-zinc-600 focus:border-[#6685FF] focus:outline-none"
               />
             </div>
           </div>
         </section>
 
         {/* Audio & Playback Preferences */}
-        <section className="rounded-2xl bg-[#191b20] border border-white/[0.08] p-5 space-y-4">
+        <section className="rounded-2xl bg-[#141823] border border-white/[0.08] p-5 space-y-4">
           <h2 className="text-sm font-bold text-white">Miksowanie dźwięku</h2>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-            <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[#101114] border border-white/[0.06] cursor-pointer">
+            <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[#0B0D12] border border-white/[0.06] cursor-pointer">
               <div>
                 <span className="font-semibold text-zinc-100 block">
                   Automatyczne ściszanie muzyki (Ducking)
@@ -202,14 +202,14 @@ export function SettingsView({
                 type="checkbox"
                 checked={project.settings.audioDucking}
                 onChange={(e) => onUpdateSettings({ audioDucking: e.target.checked })}
-                className="accent-[#00d6a5] w-4 h-4 shrink-0 cursor-pointer"
+                className="accent-[#6685FF] w-4 h-4 shrink-0 cursor-pointer"
               />
             </label>
 
-            <div className="p-3 rounded-xl bg-[#101114] border border-white/[0.06] space-y-2">
+            <div className="p-3 rounded-xl bg-[#0B0D12] border border-white/[0.06] space-y-2">
               <div className="flex justify-between">
                 <span className="font-semibold text-zinc-100">Siła ściszania (Ducking)</span>
-                <span className="font-mono tabular-nums text-[#43edc4]">
+                <span className="font-mono tabular-nums text-[#91A8FF]">
                   {project.settings.duckingIntensity}%
                 </span>
               </div>
@@ -222,14 +222,14 @@ export function SettingsView({
                 onChange={(e) =>
                   onUpdateSettings({ duckingIntensity: parseInt(e.target.value, 10) })
                 }
-                className="w-full accent-[#00d6a5] cursor-pointer"
+                className="w-full accent-[#6685FF] cursor-pointer"
               />
             </div>
           </div>
         </section>
 
         {/* Backup & Restore */}
-        <section className="rounded-2xl bg-[#191b20] border border-white/[0.08] p-5 space-y-4">
+        <section className="rounded-2xl bg-[#141823] border border-white/[0.08] p-5 space-y-4">
           <div>
             <h2 className="text-sm font-bold text-white">Kopia zapasowa i przenoszenie</h2>
             <p className="text-xs text-zinc-400 mt-0.5">
@@ -250,25 +250,25 @@ export function SettingsView({
             <button
               type="button"
               onClick={handleDownloadJson}
-              className="px-4 py-2.5 min-h-[42px] rounded-xl bg-[#23262d] hover:bg-[#2d323a] border border-white/[0.08] text-xs sm:text-sm font-medium text-white flex items-center gap-2 cursor-pointer"
+              className="px-4 py-2.5 min-h-[42px] rounded-xl bg-[#1C2230] hover:bg-[#283247] border border-white/[0.08] text-xs sm:text-sm font-medium text-white flex items-center gap-2 cursor-pointer"
             >
-              <Download className="w-4 h-4 text-[#43edc4]" />
+              <Download className="w-4 h-4 text-[#91A8FF]" />
               <span>Zapisz kopię (.json)</span>
             </button>
 
             <button
               type="button"
               onClick={() => jsonInputRef.current?.click()}
-              className="px-4 py-2.5 min-h-[42px] rounded-xl bg-[#23262d] hover:bg-[#2d323a] border border-white/[0.08] text-xs sm:text-sm font-medium text-white flex items-center gap-2 cursor-pointer"
+              className="px-4 py-2.5 min-h-[42px] rounded-xl bg-[#1C2230] hover:bg-[#283247] border border-white/[0.08] text-xs sm:text-sm font-medium text-white flex items-center gap-2 cursor-pointer"
             >
-              <Upload className="w-4 h-4 text-[#43edc4]" />
+              <Upload className="w-4 h-4 text-[#91A8FF]" />
               <span>Wczytaj projekt (.json)</span>
             </button>
           </div>
         </section>
 
         {/* Reset Zone */}
-        <section className="rounded-2xl bg-[#191b20] border border-white/[0.08] p-5 space-y-4">
+        <section className="rounded-2xl bg-[#141823] border border-white/[0.08] p-5 space-y-4">
           <div>
             <h2 className="text-sm font-bold text-white">Zarządzanie projektem</h2>
             <p className="text-xs text-zinc-400 mt-0.5">
@@ -280,9 +280,9 @@ export function SettingsView({
             <button
               type="button"
               onClick={() => setConfirmMode('demo')}
-              className="px-4 py-2.5 min-h-[42px] rounded-xl bg-[#23262d] hover:bg-[#2d323a] border border-white/[0.08] text-xs sm:text-sm font-medium text-zinc-100 flex items-center gap-2 cursor-pointer"
+              className="px-4 py-2.5 min-h-[42px] rounded-xl bg-[#1C2230] hover:bg-[#283247] border border-white/[0.08] text-xs sm:text-sm font-medium text-zinc-100 flex items-center gap-2 cursor-pointer"
             >
-              <Sparkles className="w-4 h-4 text-[#43edc4]" />
+              <Sparkles className="w-4 h-4 text-[#91A8FF]" />
               <span>Przywróć projekt demo</span>
             </button>
 
